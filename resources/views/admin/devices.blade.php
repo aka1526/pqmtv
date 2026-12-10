@@ -19,7 +19,7 @@
     .name-form input { min-width: 160px; flex: 1; }
     .name-form select { width: auto; flex: 1; min-width: 200px; }
     .sub2 { color: var(--muted); font-size: 13px; }
-    .plist { font-size: 14px; min-width: 200px; } .plist div { margin: 2px 0; } .plist .later a { color: var(--muted); }
+    .plist { font-size: 14px; min-width: 200px; } .plist div { margin: 2px 0; } .plist .later a { color: var(--muted); } .plist-act { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
     .plist .only { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: #e0e7ff; color: #3730a3; font-size: 12px; }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .actions form { margin: 0; }
@@ -92,6 +92,10 @@
                         @empty
                             <span class="sub2">ไม่มี — จอจะขึ้นหน้า Coming Soon</span>
                         @endforelse
+                        <div class="plist-act">
+                            <a class="btn btn-sm" href="{{ route('slides.create', ['device' => $d->id]) }}">+ เพิ่มข้อความให้เครื่องนี้</a>
+                            <a class="btn btn-sm" href="{{ route('slides.index', ['device' => $d->id]) }}">ดูรายการ</a>
+                        </div>
                     </td>
                     <td>
                         <div class="actions">

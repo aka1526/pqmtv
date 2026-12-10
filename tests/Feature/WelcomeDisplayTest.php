@@ -253,6 +253,17 @@ class WelcomeDisplayTest extends TestCase
         $this->assertStringContainsString('เฉพาะเครื่องที่เลือก', $lobbyRow);
         $this->assertStringContainsString('everyone', $hallRow);
         $this->assertStringNotContainsString('lobby only', $hallRow);
+
+        // slide list filtered by device
+        $hall = Device::where('uid', 'tv-hall')->first();
+        $this->admin()->get('/admin?device='.$hall->id)->assertOk()->assertSee('everyone')->assertDontSee('lobby only');
+        $this->admin()->get('/admin?device='.$lobby->id)->assertOk()->assertSee('everyone')->assertSee('lobby only');
+
+        // "+ add for this device" starts with that device ticked and "selected" chosen
+        $form = $this->admin()->get('/admin/slides/create?device='.$hall->id)->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/name="target" value="selected" checked/', $form);
+        $this->assertMatchesRegularExpression('/name="device_ids\[\]" value="'.$hall->id.'" checked/', $form);
+        $this->assertDoesNotMatchRegularExpression('/name="device_ids\[\]" value="'.$lobby->id.'" checked/', $form);
     }
 
     public function test_popup_send_now_schedule_target_and_stop(): void

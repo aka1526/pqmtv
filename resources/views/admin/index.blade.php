@@ -21,6 +21,9 @@
     .actions { padding: 10px 14px 14px; display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
     .actions form { margin: 0; }
     .empty { padding: 60px 20px; text-align: center; color: var(--muted); }
+    .dev-filter { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: -6px 0 18px; }
+    .dev-filter label { font-weight: 600; }
+    .dev-filter select { width: auto; min-width: 260px; }
 </style>
 @endpush
 
@@ -30,8 +33,24 @@
         <h1>ข้อความต้อนรับ</h1>
         <p class="sub" style="margin:0">รายการที่ "กำลังแสดง" จะวนบนจอทีวีตามลำดับและตารางเวลา — แก้ไขแล้วจอจะอัปเดตเองภายใน 5 วินาที</p>
     </div>
-    <a class="btn btn-primary" href="{{ route('slides.create') }}">+ เพิ่มข้อความต้อนรับ</a>
+    <a class="btn btn-primary" href="{{ route('slides.create', $device ? ['device' => $device->id] : []) }}">+ เพิ่มข้อความต้อนรับ{{ $device ? ' ให้เครื่องนี้' : '' }}</a>
 </div>
+
+@if ($devices->isNotEmpty())
+    <form class="dev-filter" method="GET" action="{{ route('slides.index') }}">
+        <label for="devFilter">📺 ดูรายการของเครื่อง</label>
+        <select id="devFilter" name="device" onchange="this.form.submit()">
+            <option value="">ทุกเครื่อง (แสดงทั้งหมด)</option>
+            @foreach ($devices as $d)
+                <option value="{{ $d->id }}" @selected($device && $device->id === $d->id)>{{ $d->label() }}</option>
+            @endforeach
+        </select>
+        @if ($device)
+            <span class="hint">แสดง {{ $slides->count() }} รายการที่ส่งไปเครื่องนี้ (รวมรายการที่ตั้งเป็น "ทุกเครื่อง")</span>
+        @endif
+        <noscript><button class="btn btn-sm" type="submit">ดู</button></noscript>
+    </form>
+@endif
 
 <div class="card tv-info">
     <span>📺 ที่อยู่เซิร์ฟเวอร์สำหรับตั้งค่าในแอป Android TV:</span>
@@ -67,9 +86,7 @@
                         @if ($slide->music_mode === 'own' && $slide->music)<span title="{{ $slide->music_name }}">🎵 เพลงเฉพาะ{{ $slide->wait_music ? ' (จนจบ)' : '' }}</span>@elseif ($slide->music_mode === 'off')<span>🔇 ไม่มีเพลง</span>@endif
                         <span>แก้ไข {{ $slide->updated_at?->format('d/m/Y H:i') }}</span>
                     </div>
-                    @if ($slide->device_ids)
-                        <div class="row" style="margin-top:2px">📺 {{ \App\Models\Device::describeTargets($slide->device_ids) }}</div>
-                    @endif
+                    <div class="row" style="margin-top:2px">📺 {{ \App\Models\Device::describeTargets($slide->device_ids) }}</div>
                     @if ($sum = $slide->scheduleSummary())
                         <div class="row" style="margin-top:2px">🗓 {{ $sum }}</div>
                     @endif

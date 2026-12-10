@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Device;
 use App\Models\Slide;
 use App\Support\MusicLibrary;
 use Illuminate\Http\Request;
@@ -13,14 +14,21 @@ class SlideController extends Controller
 {
     private const UPLOAD_DIR = 'uploads/slides';
 
-    public function index()
+    public function index(Request $request)
     {
         $slides = Slide::orderBy('sort_order')->orderBy('id')->get();
+        $devices = Device::orderBy('name')->orderBy('id')->get();
 
-        return view('admin.index', compact('slides'));
+        // ?device= shows only the slides that device plays (its own + the ones for every device)
+        $device = $devices->firstWhere('id', (int) $request->query('device'));
+        if ($device) {
+            $slides = $slides->filter(fn (Slide $s) => Device::targets($s->device_ids, $device))->values();
+        }
+
+        return view('admin.index', compact('slides', 'devices', 'device'));
     }
 
-    public function create()
+    public function create(Request $request)
     {
         $slide = new Slide([
             'title' => 'ยินดีต้อนรับ',
@@ -35,6 +43,13 @@ class SlideController extends Controller
             'bg_color2' => '#7C3AED', 'bg_fit' => 'cover', 'bg_overlay' => 30, 'video_sound' => false, 'wait_video' => true, 'image_position' => 'top',
             'image_size' => 320, 'duration' => 10, 'is_active' => true,
         ], $slide->getAttributes()));
+
+        // "+ เพิ่มข้อความให้เครื่องนี้" on the devices page: start with that device ticked
+        if ($id = (int) $request->query('device')) {
+            if (Device::whereKey($id)->exists()) {
+                $slide->device_ids = [$id];
+            }
+        }
 
         return view('admin.form', ['slide' => $slide, 'devices' => \App\Models\Device::orderBy('name')->orderBy('id')->get()]);
     }

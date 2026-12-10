@@ -22,6 +22,7 @@
     .layout { display: grid; grid-template-columns: minmax(380px, 520px) 1fr; gap: 24px; align-items: start; }
     @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } .preview-col { order: -1; position: static !important; } }
     fieldset { border: 0; margin: 0 0 16px; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+    fieldset.target-box { border: 2px solid #c7d2fe; background: #f8faff; }
     legend { font: 600 16px "Kanit", sans-serif; padding: 0; float: left; width: 100%; margin-bottom: 12px; }
     .f { margin-bottom: 14px; clear: both; }
     .f:last-child { margin-bottom: 0; }
@@ -83,6 +84,26 @@
 
     <div class="layout">
         <div>
+            <fieldset class="target-box">
+                <legend>📺 แสดงที่เครื่อง <span class="hint">(ทีวีแต่ละเครื่องแสดงข้อความต่างกันได้)</span></legend>
+                <div class="f" style="margin-bottom:0">
+                    <div class="seg" style="margin-bottom:8px">
+                        <label><input type="radio" name="target" value="all" @checked($target === 'all') onchange="document.getElementById('devPick').style.display='none'"><span>ทุกเครื่อง</span></label>
+                        <label><input type="radio" name="target" value="selected" @checked($target === 'selected') onchange="document.getElementById('devPick').style.display='block'"><span>เลือกเครื่อง</span></label>
+                    </div>
+                    <div id="devPick" style="display:{{ $target === 'selected' ? 'block' : 'none' }}">
+                        @forelse ($devices as $d)
+                            <label class="check" style="font-weight:400"><input type="checkbox" name="device_ids[]" value="{{ $d->id }}" @checked(in_array($d->id, $targetIds, true))> <strong>{{ $d->label() }}</strong> <span class="hint">{{ $d->name ? $d->ip.' · ' : '' }}{{ $d->isOnline() ? '● ออนไลน์' : 'ออฟไลน์' }}</span></label>
+                        @empty
+                            <div class="hint">ยังไม่มีเครื่อง — เปิดแอปบนทีวีก่อน เครื่องจะมาอยู่ที่หน้า "อุปกรณ์" เอง</div>
+                        @endforelse
+                        @if ($devices->isNotEmpty())
+                            <div class="hint" style="margin-top:6px">ติ๊กได้หลายเครื่อง · ไม่รู้ว่าเครื่องไหนคือทีวีตัวไหน: ไปที่หน้า <a href="{{ route('devices.index') }}" target="_blank">อุปกรณ์</a> กด "🔎 ระบุจอ" ชื่อจะขึ้นบนทีวีเครื่องนั้น แล้วตั้งชื่อเครื่องไว้ (เช่น ทีวีล็อบบี้ ชั้น 1)</div>
+                        @endif
+                    </div>
+                </div>
+            </fieldset>
+
             <fieldset>
                 <legend>รูปแบบจอ <span class="hint">(แบ่งจอ / แนวจอ)</span></legend>
                 <div class="layouts">
@@ -384,23 +405,6 @@
                         <label for="sort_order">ลำดับ</label>
                         <input type="number" id="sort_order" name="sort_order" min="0" value="{{ $v('sort_order') }}">
                         <span class="hint">น้อย = แสดงก่อน</span>
-                    </div>
-                </div>
-                <div class="f">
-                    <label>แสดงบนเครื่อง</label>
-                    <div class="seg" style="margin-bottom:8px">
-                        <label><input type="radio" name="target" value="all" @checked($target === 'all') onchange="document.getElementById('devPick').style.display='none'"><span>ทุกเครื่อง</span></label>
-                        <label><input type="radio" name="target" value="selected" @checked($target === 'selected') onchange="document.getElementById('devPick').style.display='block'"><span>เลือกเครื่อง</span></label>
-                    </div>
-                    <div id="devPick" style="display:{{ $target === 'selected' ? 'block' : 'none' }}">
-                        @forelse ($devices as $d)
-                            <label class="check" style="font-weight:400"><input type="checkbox" name="device_ids[]" value="{{ $d->id }}" @checked(in_array($d->id, $targetIds, true))> {{ $d->label() }} <span class="hint">{{ $d->isOnline() ? '● ออนไลน์' : 'ออฟไลน์' }}</span></label>
-                        @empty
-                            <div class="hint">ยังไม่มีเครื่อง — เปิดแอปบนทีวีก่อน เครื่องจะมาอยู่ที่หน้า "อุปกรณ์" เอง</div>
-                        @endforelse
-                        @if ($devices->isNotEmpty())
-                            <div class="hint" style="margin-top:6px">ไม่รู้ว่าเครื่องไหนคือทีวีตัวไหน: ไปที่หน้า <a href="{{ route('devices.index') }}" target="_blank">อุปกรณ์</a> กด "🔎 ระบุจอ" ชื่อจะขึ้นบนทีวีเครื่องนั้น แล้วตั้งชื่อเครื่องไว้ (เช่น ทีวีล็อบบี้ ชั้น 1)</div>
-                        @endif
                     </div>
                 </div>
                 <div class="f">
