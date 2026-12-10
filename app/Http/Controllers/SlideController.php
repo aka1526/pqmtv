@@ -44,6 +44,13 @@ class SlideController extends Controller
             'image_size' => 320, 'duration' => 10, 'is_active' => true,
         ], $slide->getAttributes()));
 
+        // "➕ สร้างช่อง N ใหม่" from the channel picker: start on that channel
+        $ch = (int) $request->query('channel');
+        if ($ch >= 1 && $ch <= 9) {
+            $slide->channel = $ch;
+            $slide->name = null;
+        }
+
         // "+ เพิ่มข้อความให้เครื่องนี้" on the devices page: start with that device ticked
         if ($id = (int) $request->query('device')) {
             if (Device::whereKey($id)->exists()) {

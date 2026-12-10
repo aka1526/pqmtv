@@ -313,6 +313,10 @@ class WelcomeDisplayTest extends TestCase
         $this->assertCount(1, $copy->zones[Slide::ALBUM_ZONE]['items']);
         $this->admin()->get("/admin/slides/{$copy->id}/edit")->assertSee('ช่อง 2: 🖼 อัลบั้มรูป / วิดีโอ</option>', false);
 
+        // "create channel N instead" starts a new slide on that channel; editing a slide with a channel offers it
+        $this->admin()->get('/admin/slides/create?channel=5')->assertOk()->assertSee('<option value="5" data-others="" selected>', false);
+        $this->admin()->get("/admin/slides/{$album->id}/edit")->assertSee('สร้างช่องใหม่แทน');
+
         // a named channel shows its name; switching a channel off takes it off the TV (and off the remote)
         $album->update(['name' => 'ภาพกิจกรรม']);
         $this->admin()->get('/admin')->assertSee('📡 ช่อง 2: ภาพกิจกรรม');

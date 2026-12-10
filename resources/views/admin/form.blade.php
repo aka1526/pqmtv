@@ -26,6 +26,7 @@
     .layout { display: grid; grid-template-columns: minmax(380px, 520px) 1fr; gap: 24px; align-items: start; }
     @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } .preview-col { order: -1; position: static !important; } }
     fieldset { border: 0; margin: 0 0 16px; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+    .ch-move { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-size: 14px; }
     fieldset.kind-box { border: 2px solid #fbcfe8; background: #fff8fc; }
     fieldset.target-box { border: 2px solid #c7d2fe; background: #f8faff; }
     legend { font: 600 16px "Kanit", sans-serif; padding: 0; float: left; width: 100%; margin-bottom: 12px; }
@@ -114,6 +115,16 @@
                         @endfor
                     </select>
                     <div class="hint" style="margin-top:4px">1 รายการ = 1 ช่อง · อยากได้หลายช่อง ให้เพิ่มรายการใหม่ (หรือกด "คัดลอก" ที่การ์ดรายการ) แล้วตั้งเลขช่องอื่น</div>
+                    @if ($slide->exists && $slide->channel)
+                        {{-- changing the number of an existing slide MOVES it; offer a new slide for the new channel instead --}}
+                        <div id="channelMove" class="ch-move" style="display:none">
+                            ⚠️ ถ้าบันทึก รายการนี้จะ<b>ย้าย</b>จากช่อง {{ $slide->channel }} ไป<b id="chMoveTo"></b> และช่อง {{ $slide->channel }} จะว่าง
+                            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+                                <a class="btn btn-sm btn-primary" id="chNewLink" href="#">➕ สร้างช่องใหม่แทน (ช่อง {{ $slide->channel }} อยู่เหมือนเดิม)</a>
+                                <button type="button" class="btn btn-sm" id="chKeep">ยกเลิก คงช่อง {{ $slide->channel }}</button>
+                            </div>
+                        </div>
+                    @endif
                 </div>
                 <div class="f" style="margin-top:12px">
                     <label>🎞 ประเภทรายการ</label>
@@ -777,6 +788,24 @@
         });
     }
     channelSelect.addEventListener('change', channelLabels);
+    var chMove = document.getElementById('channelMove');
+    if (chMove) {
+        var chOriginal = @json((string) $slide->channel), chCreate = @json(route('slides.create'));
+        var syncMove = function () {
+            var v = channelSelect.value, moving = v !== chOriginal;
+            chMove.style.display = moving ? 'block' : 'none';
+            if (!moving) return;
+            document.getElementById('chMoveTo').textContent = v ? 'ช่อง ' + v : '"ไม่กำหนด"';
+            var link = document.getElementById('chNewLink');
+            link.href = chCreate + (v ? '?channel=' + v : '');
+            link.style.display = v ? '' : 'none';
+        };
+        channelSelect.addEventListener('change', syncMove);
+        document.getElementById('chKeep').addEventListener('click', function () {
+            channelSelect.value = chOriginal; channelLabels(); syncMove();
+        });
+        syncMove();
+    }
     document.getElementById('name').addEventListener('input', channelLabels);
     Array.prototype.forEach.call(document.querySelectorAll('input[name=kind]'), function (r) {
         r.addEventListener('change', kindChanged);
