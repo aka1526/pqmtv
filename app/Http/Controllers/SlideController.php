@@ -321,7 +321,11 @@ class SlideController extends Controller
             foreach ((array) ($files[$i] ?? []) as $file) {
                 $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension());
                 $video = in_array($ext, ['mp4', 'm4v', 'webm'], true);
-                $kept[] = ['path' => $this->saveUpload($file, $video ? 0 : 1920), 'kind' => $video ? 'video' : 'image'];
+                $kept[] = [
+                    'path' => $this->saveUpload($file, $video ? 0 : 1920),
+                    'kind' => $video ? 'video' : 'image',
+                    'name' => Str::limit($file->getClientOriginalName(), 120), // shown in the editor
+                ];
             }
             $z['items'] = $kept;
             $zones[$i] = $z;

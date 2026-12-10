@@ -70,8 +70,12 @@
     .zone-ed { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 12px; margin-top: 12px; clear: both; }
     .zone-ed h3 { font: 600 15px "Kanit", sans-serif; margin: 0 0 10px; }
     .items { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-    .items .it { width: 92px; font-size: 12px; text-align: center; }
-    .items .it img, .items .it .vid { width: 92px; height: 52px; object-fit: cover; border-radius: 6px; background: #1e293b; display: grid; place-items: center; color: #fff; font-size: 20px; }
+    .items .it { width: 120px; font-size: 12px; text-align: center; }
+    .items .it .vid { position: relative; overflow: hidden; }
+    .items .it .vid video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .items .it .vid span { position: absolute; left: 4px; bottom: 2px; font-size: 14px; }
+    .items .it .fn { margin-top: 2px; font-size: 11px; color: var(--muted, #64748b); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .items .it img, .items .it .vid { width: 120px; height: 68px; object-fit: cover; border-radius: 6px; background: #1e293b; display: grid; place-items: center; color: #fff; font-size: 20px; }
     .items .it label { font-weight: 400; display: flex; gap: 4px; align-items: center; justify-content: center; margin-top: 2px; }
     .preview-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .preview-bar h2 { font: 600 16px "Kanit", sans-serif; margin: 0; }

@@ -18,9 +18,12 @@
         @if (! empty($z['items']))
             <div class="items">
                 @foreach ($z['items'] as $ii => $item)
-                    <div class="it">
+                    @php $fileName = $item['name'] ?? basename($item['path']); @endphp
+                    <div class="it" title="{{ $fileName }}">
                         @if ($item['kind'] === 'video')
-                            <div class="vid">🎬</div>
+                            {{-- first frame as the thumbnail, plus the file name (videos all look alike otherwise) --}}
+                            <div class="vid"><video src="/{{ $item['path'] }}#t=0.5" preload="metadata" muted playsinline></video><span>🎬</span></div>
+                            <div class="fn">{{ $fileName }}</div>
                         @else
                             <img src="/{{ $item['path'] }}" alt="">
                         @endif

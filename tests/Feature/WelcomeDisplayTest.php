@@ -263,7 +263,7 @@ class WelcomeDisplayTest extends TestCase
         $this->admin()->post('/admin/slides', $this->validPayload([
             'kind' => 'album', 'title' => '', 'channel' => 2,
             'zones' => [2 => ['seconds' => 5, 'fit' => 'contain']],
-            'zone_files' => [2 => [UploadedFile::fake()->image('a.jpg', 800, 600), UploadedFile::fake()->image('b.jpg', 800, 600)]],
+            'zone_files' => [2 => [UploadedFile::fake()->image('a.jpg', 800, 600), UploadedFile::fake()->create('โรงงาน clip.mp4', 300, 'video/mp4')]],
         ]))->assertSessionHasNoErrors();
         $this->admin()->post('/admin/slides', $this->validPayload(['title' => 'hello', 'channel' => 1]))->assertSessionHasNoErrors();
         $this->admin()->post('/admin/slides', $this->validPayload(['title' => 'bad', 'channel' => 12]))->assertSessionHasErrors('channel');
@@ -271,6 +271,8 @@ class WelcomeDisplayTest extends TestCase
         $album = Slide::where('kind', 'album')->firstOrFail();
         $this->assertSame('', $album->title);
         $this->assertSame('อัลบั้ม 2 ไฟล์', $album->label());
+        $this->assertSame('โรงงาน clip.mp4', $album->zones[Slide::ALBUM_ZONE]['items'][1]['name']);
+        $this->admin()->get("/admin/slides/{$album->id}/edit")->assertSee('<div class="fn">โรงงาน clip.mp4</div>', false);
 
         $r = $this->getJson('/api/display?device=tv-box1&free=3221225472&total=8589934592&cache=125829120')->assertOk();
         $a = collect($r->json('slides'))->firstWhere('kind', 'album');
