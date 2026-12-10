@@ -61,7 +61,8 @@ class SlideController extends Controller
         $this->handleZones($request, $slide);
         $slide->save();
 
-        return redirect()->route('slides.index')->with('status', 'บันทึกข้อความต้อนรับแล้ว');
+        // stay on the form (now editing the new slide) so changes can continue right away
+        return redirect()->route('slides.edit', $slide)->with('status', 'บันทึกแล้ว — จอทีวีจะแสดงภายในไม่กี่วินาที');
     }
 
     public function edit(Slide $slide)
@@ -76,7 +77,7 @@ class SlideController extends Controller
         $this->handleZones($request, $slide);
         $slide->save();
 
-        return redirect()->route('slides.index')->with('status', 'อัปเดตแล้ว — จอทีวีจะเปลี่ยนภายในไม่กี่วินาที');
+        return redirect()->route('slides.edit', $slide)->with('status', 'บันทึกแล้ว — จอทีวีจะเปลี่ยนภายในไม่กี่วินาที');
     }
 
     public function destroy(Slide $slide)

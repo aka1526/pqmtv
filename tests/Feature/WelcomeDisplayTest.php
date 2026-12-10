@@ -72,7 +72,7 @@ class WelcomeDisplayTest extends TestCase
             'image_file' => UploadedFile::fake()->image('logo.png', 400, 400),
             'bg_video_file' => UploadedFile::fake()->create('clip.mp4', 500, 'video/mp4'),
             'video_sound' => 1,
-        ]))->assertRedirect('/admin')->assertSessionHasNoErrors();
+        ]))->assertRedirectContains('/admin/slides/')->assertSessionHasNoErrors();
 
         $slide = Slide::firstOrFail();
         $this->created = [$slide->bg_image, $slide->image, $slide->bg_video];
@@ -301,7 +301,7 @@ class WelcomeDisplayTest extends TestCase
         // removing a file from the album
         $this->admin()->put("/admin/slides/{$album->id}", $this->validPayload([
             'kind' => 'album', 'title' => '', 'zones' => [2 => ['remove' => [0]]],
-        ]))->assertSessionHasNoErrors();
+        ]))->assertSessionHasNoErrors()->assertRedirect("/admin/slides/{$album->id}/edit");
         $this->assertCount(1, $album->fresh()->zones[Slide::ALBUM_ZONE]['items']);
         $this->admin()->get('/admin')->assertSee('📡 ช่อง 2')->assertSee('อัลบั้ม 1 ไฟล์');
         $this->admin()->get("/admin/slides/{$album->id}/edit")->assertOk()->assertSee('อัลบั้มรูป / วิดีโอ');
