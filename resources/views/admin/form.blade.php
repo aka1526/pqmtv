@@ -19,6 +19,10 @@
 
 @push('head')
 <style>
+    /* news ticker in the preview: same size and motion as the real screen (display.blade.php) */
+    #pvTicker { position: absolute; left: 0; right: 0; height: 76px; z-index: 5; display: none; overflow: hidden; font-family: "Kanit", Tahoma, sans-serif; }
+    #pvTicker.top { top: 0; } #pvTicker.bottom { bottom: 0; }
+    #pvTicker span { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: 76px; font-size: 42px; font-weight: 600; animation: pvTicker linear infinite; }
     .layout { display: grid; grid-template-columns: minmax(380px, 520px) 1fr; gap: 24px; align-items: start; }
     @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } .preview-col { order: -1; position: static !important; } }
     fieldset { border: 0; margin: 0 0 16px; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
@@ -650,12 +654,51 @@
             if (oldVid && !(keepVideo && newVideo)) { oldVid.pause(); oldVid.removeAttribute('src'); }
             if (!keepZones) WelcomeRender.stopMedia(shown);
         }
-        stage.innerHTML = '';
-        stage.appendChild(el);
+        if (shown && shown.parentNode === stage) stage.removeChild(shown);
+        stage.insertBefore(el, pvTicker); // the ticker stays on top and keeps scrolling across re-renders
         WelcomeRender.activate(el);
         WelcomeRender.startMedia(el, data, { loop: true, mute: true, keepVideo: !!(keepVideo && newVideo) });
         shown = el; shownVideo = data.bg_video; shownZones = zonesKey;
         WelcomeRender.fitStage(viewport, stage);
+        renderTicker();
+    }
+
+    // ---- news ticker preview (mirrors Slide::displayTicker: global / own / off) ----
+    var pvTicker = document.createElement('div'), pvTickerText = document.createElement('span'), pvTickerKf = document.createElement('style');
+    pvTicker.id = 'pvTicker';
+    pvTicker.appendChild(pvTickerText);
+    stage.appendChild(pvTicker);
+    document.head.appendChild(pvTickerKf);
+    var globalTicker = @json($globalTicker);
+    var tickerSpeeds = @json(\App\Models\Setting::TICKER_SPEEDS);
+    var pvTickerKey = null;
+    function tickerConf() {
+        var r = document.querySelector('input[name=ticker_mode]:checked'), mode = r ? r.value : 'global';
+        if (mode === 'off') return { enabled: false };
+        if (mode !== 'own') return globalTicker;
+        var lines = (val('ticker_text') || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 3);
+        return {
+            enabled: lines.length > 0, messages: lines,
+            color: val('ticker_color'), bg: val('ticker_bg'),
+            speed: tickerSpeeds[val('ticker_speed')] || 150, position: val('ticker_position')
+        };
+    }
+    function renderTicker() {
+        var t = tickerConf() || {}, stageW = stage.offsetWidth || 1920;
+        var key = JSON.stringify([t, stageW]);
+        if (key === pvTickerKey) return; // unchanged: let it keep scrolling
+        pvTickerKey = key;
+        if (!t.enabled) { pvTicker.style.display = 'none'; return; }
+        pvTickerKf.textContent = '@keyframes pvTicker{from{transform:translateX(' + stageW + 'px)}to{transform:translateX(-100%)}}';
+        pvTicker.className = t.position === 'top' ? 'top' : 'bottom';
+        pvTicker.style.display = 'block';
+        pvTicker.style.background = t.bg;
+        pvTickerText.style.color = t.color;
+        pvTickerText.textContent = t.messages.join('          ◆          ');
+        pvTickerText.style.animationDuration = (stageW + pvTickerText.offsetWidth) / Math.max(20, t.speed || 150) + 's';
+        pvTickerText.style.animationName = 'none'; // restart from the right edge
+        void pvTickerText.offsetWidth;
+        pvTickerText.style.animationName = '';
     }
 
     var t;
