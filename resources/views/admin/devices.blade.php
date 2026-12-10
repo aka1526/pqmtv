@@ -62,7 +62,7 @@
             @php
                 // channel number -> first slide using it (what the remote / "fixed" mode would show)
                 $channelNames = \App\Models\Slide::whereNotNull('channel')->orderBy('sort_order')->orderBy('id')->get()
-                    ->unique('channel')->mapWithKeys(fn ($s) => [$s->channel => $s->channelSummary(24)]);
+                    ->unique('channel')->mapWithKeys(fn ($s) => [$s->channel => $s->channelName(24)]);
             @endphp
             @foreach ($devices as $d)
                 <tr data-id="{{ $d->id }}">

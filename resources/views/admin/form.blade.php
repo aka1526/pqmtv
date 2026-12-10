@@ -108,16 +108,16 @@
                         $usedChannels = \App\Models\Slide::whereNotNull('channel')->when($slide->exists, fn ($q) => $q->whereKeyNot($slide->id))
                             ->orderBy('sort_order')->orderBy('id')->get()->groupBy('channel');
                     @endphp
-                    {{-- "ช่อง 1: 💬 ข้อความต้อนรับ (รายการนี้)" / "ช่อง 2: 🖼 อัลบั้มรูป / วิดีโอ · ..." / "ช่อง 3: ว่าง"; the script keeps the chosen one in step with the type --}}
+                    {{-- "ช่อง 1: <channel name>" / "ช่อง 3: ว่าง"; the script keeps the chosen one in step with the name / type --}}
                     @php $chosenChannel = (string) old('channel', $slide->channel); @endphp
                     <select id="channel" name="channel" style="max-width:520px">
                         <option value="">— ไม่กำหนด —</option>
                         @for ($ch = 1; $ch <= 9; $ch++)
                             @php
-                                $others = isset($usedChannels[$ch]) ? \Illuminate\Support\Str::limit($usedChannels[$ch]->map->channelSummary(24)->implode(', '), 60) : '';
+                                $others = isset($usedChannels[$ch]) ? \Illuminate\Support\Str::limit($usedChannels[$ch]->map->channelName(24)->implode(', '), 60) : '';
                                 $mine = $chosenChannel === (string) $ch;
                                 $myName = trim((string) old('name', $slide->name));
-                                $text = $mine ? \App\Models\Slide::KINDS[$kind === 'album' ? 'album' : 'welcome'].($myName !== '' ? ' · '.$myName : '').' (รายการนี้)'.($others ? ' — ซ้ำกับ '.$others : '') : ($others ?: 'ว่าง');
+                                $text = $mine ? ($myName !== '' ? $myName : \App\Models\Slide::KINDS[$kind === 'album' ? 'album' : 'welcome']).($others ? ' (ซ้ำกับ '.$others.')' : '') : ($others ?: 'ว่าง');
                             @endphp
                             <option value="{{ $ch }}" data-others="{{ $others }}" @selected($mine)>ช่อง {{ $ch }}: {{ $text }}</option>
                         @endfor
@@ -762,11 +762,11 @@
     var channelSelect = document.getElementById('channel');
     function channelLabels() {
         var name = (val('name') || '').trim();
-        var mine = kindNames[val('kind') === 'album' ? 'album' : 'welcome'] + (name ? ' · ' + name : '') + ' (รายการนี้)';
+        var mine = name || kindNames[val('kind') === 'album' ? 'album' : 'welcome'];
         Array.prototype.forEach.call(channelSelect.options, function (o) {
             if (!o.value) return;
             var others = o.getAttribute('data-others');
-            o.textContent = 'ช่อง ' + o.value + ': ' + (o.selected ? mine + (others ? ' — ซ้ำกับ ' + others : '') : (others || 'ว่าง'));
+            o.textContent = 'ช่อง ' + o.value + ': ' + (o.selected ? mine + (others ? ' (ซ้ำกับ ' + others + ')' : '') : (others || 'ว่าง'));
         });
     }
     channelSelect.addEventListener('change', channelLabels);
