@@ -99,6 +99,7 @@
                     </td>
                     <td>
                         <div class="actions">
+                            <a class="btn btn-sm" href="{{ route('display', ['preview' => $d->id]) }}" target="_blank" rel="noopener" title="ดูหน้าจอที่เครื่องนี้แสดงอยู่ (เปิดดูอย่างเดียว ไม่ลงทะเบียนเป็นเครื่องใหม่)">🖥️ เปิดจอแสดงผล</a>
                             <form method="POST" action="{{ route('devices.command', $d) }}">
                                 @csrf <input type="hidden" name="command" value="identify">
                                 <button class="btn btn-sm" type="submit" title="แสดงชื่อเครื่องบนจอ 15 วินาที">🔎 ระบุจอ</button>

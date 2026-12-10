@@ -94,6 +94,7 @@
                 </div>
                 <div class="actions">
                     <a class="btn btn-sm" href="{{ route('slides.edit', $slide) }}">แก้ไข</a>
+                    <a class="btn btn-sm" href="{{ route('display', ['slide' => $slide->id]) }}" target="_blank" rel="noopener" title="เปิดดูรายการนี้เต็มจอ (ดูได้แม้ซ่อนอยู่หรือยังไม่ถึงเวลา)">🖥️ เปิดจอแสดงผล</a>
                     <form method="POST" action="{{ route('slides.toggle', $slide) }}">
                         @csrf
                         <button class="btn btn-sm" type="submit">{{ $slide->is_active ? 'ซ่อน' : 'แสดง' }}</button>

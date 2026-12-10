@@ -227,6 +227,34 @@ class WelcomeDisplayTest extends TestCase
         $this->admin()->getJson('/admin/devices/status')->assertOk()->assertJsonPath('0.online', true);
     }
 
+    public function test_open_display_previews_a_device_or_one_slide_read_only(): void
+    {
+        $lobby = Device::create(['uid' => 'tv-lobby', 'name' => 'lobby', 'command' => 'identify']);
+        $hall = Device::create(['uid' => 'tv-hall', 'name' => 'hall']);
+        $base = array_merge($this->validPayload(), ['bg_color2' => null]);
+        Slide::create(array_merge($base, ['title' => 'lobby only', 'device_ids' => [$lobby->id]]));
+        Slide::create(array_merge($base, ['title' => 'everyone']));
+        $hidden = Slide::create(array_merge($base, ['title' => 'secret', 'is_active' => false]));
+
+        // device preview: same playlist as the device, no new device row, command left for the real TV
+        $r = $this->getJson('/api/display?preview='.$lobby->id)->assertOk();
+        $this->assertSame(['lobby only', 'everyone'], collect($r->json('slides'))->pluck('title')->all());
+        $this->assertSame('lobby', $r->json('preview'));
+        $this->assertNull($r->json('command'));
+        $this->assertSame('identify', $lobby->fresh()->command);
+        $this->assertSame(2, Device::count());
+        $this->assertSame(['everyone'], collect($this->getJson('/api/display?preview='.$hall->id)->json('slides'))->pluck('title')->all());
+
+        // single-slide preview shows even a hidden slide, but only to an admin
+        $this->assertSame(['secret'], collect($this->admin()->getJson('/api/display?slide='.$hidden->id)->json('slides'))->pluck('title')->all());
+        config(['app.admin_password' => 'pw']);
+        $this->flushSession();
+        $this->assertSame([], $this->getJson('/api/display?slide='.$hidden->id)->json('slides'));
+
+        $this->admin()->get('/admin/devices')->assertSee('/display?preview='.$lobby->id, false);
+        $this->admin()->get('/admin')->assertSee('/display?slide='.$hidden->id, false);
+    }
+
     public function test_slides_can_target_specific_devices(): void
     {
         $lobby = Device::create(['uid' => 'tv-lobby', 'name' => 'lobby']);

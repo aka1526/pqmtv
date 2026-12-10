@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\AdminAuth;
 use App\Models\Device;
 use App\Models\Popup;
 use App\Models\Setting;
@@ -20,7 +21,17 @@ class DisplayController extends Controller
     /** Playlist JSON polled by the display page every few seconds. Also acts as the device heartbeat. */
     public function data(Request $request)
     {
-        $device = $this->checkIn($request);
+        // ?preview=<device id> (the "open display" button on the devices page) shows what that device shows,
+        // read-only: no check-in, and its pending remote command is left for the real device
+        // ?slide=<id> (the "open display" button on a slide card) plays just that one slide, even if it is
+        // hidden or outside its schedule. Admins only, so hidden / upcoming slides don't leak to the public.
+        $previewSlide = $request->filled('slide') && AdminAuth::check($request)
+            ? Slide::find(ctype_digit((string) $request->query('slide')) ? (int) $request->query('slide') : 0)
+            : null;
+        $previewing = $request->filled('preview') || $request->filled('slide');
+        $device = $request->filled('slide') ? null : ($previewing
+            ? Device::find(ctype_digit((string) $request->query('preview')) ? (int) $request->query('preview') : 0)
+            : $this->checkIn($request));
 
         // ?orient= lets a plain browser preview portrait mode; otherwise the device / default setting decides
         $orientation = $request->query('orient');
@@ -28,7 +39,14 @@ class DisplayController extends Controller
             $orientation = $device ? $device->effectiveOrientation() : Setting::defaultOrientation();
         }
 
-        $onAir = Slide::onAirNow($device, $orientation);
+        if ($previewSlide && in_array($previewSlide->orientation, ['landscape', 'portrait'], true)
+            && str_starts_with($orientation, 'portrait') !== ($previewSlide->orientation === 'portrait')) {
+            $orientation = $previewSlide->orientation; // show the slide the way it was designed
+        }
+
+        $onAir = $request->filled('slide')
+            ? collect($previewSlide ? [$previewSlide] : [])
+            : Slide::onAirNow($device, $orientation);
         $slides = $onAir->map->toDisplayArray()->values();
         $screen = Setting::screen();
 
@@ -47,13 +65,13 @@ class DisplayController extends Controller
                 }
             }
         }
-        $popups = Popup::activeNow()->orderByDesc('starts_at')->orderByDesc('id')->get()
+        $popups = $request->filled('slide') ? collect() : Popup::activeNow()->orderByDesc('starts_at')->orderByDesc('id')->get()
             ->filter(fn (Popup $p) => Device::targets($p->device_ids, $device))
             ->map->toDisplayArray()->values();
 
         // one-shot remote command (reload / identify)
         $command = null;
-        if ($device && $device->command) {
+        if ($device && $device->command && ! $previewing) {
             $command = ['name' => $device->command, 'label' => $device->label(), 'ip' => $device->ip];
             $device->forceFill(['command' => null])->save();
         }
@@ -69,6 +87,13 @@ class DisplayController extends Controller
                 'music' => Setting::music(),
                 'screen' => $screen,
                 'command' => $command,
+                'preview' => match (true) {
+                    $request->filled('slide') => $previewSlide
+                        ? 'รายการ: '.($previewSlide->name ?: Str::limit(str_replace("\n", ' ', $previewSlide->title), 40))
+                        : 'ไม่พบรายการนี้ (หรือยังไม่ได้เข้าสู่ระบบ)',
+                    $previewing => $device?->label() ?? 'ไม่พบเครื่องนี้',
+                    default => null,
+                },
             ])
             ->header('Cache-Control', 'no-store');
     }

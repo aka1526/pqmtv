@@ -88,6 +88,7 @@
         <div id="identify"><div><b></b><span></span></div></div>
     </div>
 </div>
+<div id="previewBadge" style="display:none;position:fixed;top:10px;left:10px;z-index:60;padding:6px 14px;border-radius:999px;background:rgba(17,24,39,.72);color:#fff;font:600 15px/1.4 Kanit,sans-serif;pointer-events:none"></div>
 <div id="offline">ขาดการเชื่อมต่อเซิร์ฟเวอร์ — แสดงข้อมูลล่าสุด</div>
 <div id="soundHint">🔊 คลิกหรือกดปุ่มใดก็ได้เพื่อเปิดเสียง</div>
 <audio id="music" loop preload="auto"></audio>
@@ -106,8 +107,13 @@
         var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
         return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
     }
-    var DEVICE = param('device');
-    if (!/^[A-Za-z0-9_-]{4,64}$/.test(DEVICE)) {
+    // admin "open display" buttons: ?preview=<device id> or ?slide=<slide id>. Read-only, never registers this browser.
+    var PREVIEW = param('preview'), PREVIEW_SLIDE = param('slide');
+    if (!/^\d{1,10}$/.test(PREVIEW)) PREVIEW = '';
+    if (!/^\d{1,10}$/.test(PREVIEW_SLIDE)) PREVIEW_SLIDE = '';
+    if (PREVIEW_SLIDE) PREVIEW = '';
+    var DEVICE = PREVIEW || PREVIEW_SLIDE ? '' : param('device');
+    if (!PREVIEW && !PREVIEW_SLIDE && !/^[A-Za-z0-9_-]{4,64}$/.test(DEVICE)) {
         try {
             DEVICE = window.localStorage.getItem('wd-device') || '';
             if (!DEVICE) {
@@ -489,6 +495,7 @@
 
     // ---- remote commands from the admin "devices" page ------------------
     var identifyBox = document.getElementById('identify'), identifyTimer = null;
+    var previewBadge = document.getElementById('previewBadge');
     function runCommand(cmd) {
         if (cmd.name === 'reload') {
             location.reload();
@@ -517,7 +524,8 @@
     function poll() {
         var xhr = new XMLHttpRequest();
         var showing = current >= 0 && slides[current] ? slides[current].id : '';
-        var qs = '?device=' + encodeURIComponent(DEVICE) + '&screen=' + SCREEN + '&showing=' + showing
+        var qs = (PREVIEW_SLIDE ? '?slide=' + PREVIEW_SLIDE : PREVIEW ? '?preview=' + PREVIEW
+            : '?device=' + encodeURIComponent(DEVICE)) + '&screen=' + SCREEN + '&showing=' + showing
             + (MODEL ? '&model=' + encodeURIComponent(MODEL) : '')
             + (ORIENT ? '&orient=' + encodeURIComponent(ORIENT) : '')
             + '&t=' + new Date().getTime();
@@ -536,6 +544,7 @@
                     applyStandby(data.standby, !data.slides.length);
                     applyPopups(data.popups || []);
                     if (data.command) runCommand(data.command);
+                    if (data.preview) { previewBadge.textContent = '👁 ตัวอย่างจอ · ' + data.preview; previewBadge.style.display = 'block'; }
                     if (data.version !== version) {
                         version = data.version;
                         preload(data.slides, function () { apply(data.slides); });
