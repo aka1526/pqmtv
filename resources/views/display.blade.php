@@ -174,12 +174,13 @@
     function show(index) {
         clearTimeout(timer);
         shownOnce = true;
-        if (!elements.length) { duckMusic(false); syncMusic(null); return; }
+        if (!elements.length) { duckMusic(false); syncMusic(null); applyScreen(effectiveScreen()); return; }
         var token = ++showToken;
         var prev = elements[current];
         current = index % elements.length;
         var el = elements[current], s = slides[current];
         var many = elements.length > 1;
+        applyScreen(effectiveScreen()); // a slide can have its own ticker (or none)
 
         if (prev && prev !== el) {
             prev.className = prev.className.replace(/\s*wd-active/g, '');
@@ -400,6 +401,14 @@
     var tickerText = tickerBox.firstChild;
     var clockBox = document.getElementById('clock');
     var screenKey = null, clockConf = { enabled: false, show_date: true };
+    var screenConf = null; // screen-wide ticker + clock from the server
+
+    /** The slide on screen decides the ticker (already resolved by the server); the clock is screen-wide. */
+    function effectiveScreen() {
+        var s = slides[current];
+        if (screenConf && s && s.ticker) return { ticker: s.ticker, clock: screenConf.clock };
+        return screenConf;
+    }
     var THAI_DAYS = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'];
     var THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
     function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -522,7 +531,8 @@
                     var data = JSON.parse(xhr.responseText);
                     applyOrientation(data.orientation);
                     applyMusic(data.music);
-                    applyScreen(data.screen);
+                    screenConf = data.screen;
+                    applyScreen(effectiveScreen());
                     applyStandby(data.standby, !data.slides.length);
                     applyPopups(data.popups || []);
                     if (data.command) runCommand(data.command);

@@ -30,24 +30,44 @@ class Setting extends Model
     /** Screen-wide overlays (like a signage player): scrolling news ticker + clock. */
     public static function screen(): array
     {
-        $lines = array_values(array_filter(array_map('trim', explode("\n", (string) static::get('ticker_text', '')))));
-
         return [
-            'ticker' => [
-                'enabled' => (bool) static::get('ticker_enabled', '0') && $lines,
-                'messages' => $lines,
-                'color' => static::get('ticker_color', '#FFFFFF'),
-                'bg' => static::get('ticker_bg', '#B91C1C'),
-                'speed' => self::TICKER_SPEEDS[static::get('ticker_speed', 'medium')] ?? 150,
-                'speed_name' => static::get('ticker_speed', 'medium'),
-                'position' => static::get('ticker_position', 'bottom'),
-                'raw' => (string) static::get('ticker_text', ''),
-            ],
+            'ticker' => static::ticker(
+                (bool) static::get('ticker_enabled', '0'),
+                (string) static::get('ticker_text', ''),
+                static::get('ticker_color', '#FFFFFF'),
+                static::get('ticker_bg', '#B91C1C'),
+                static::get('ticker_speed', 'medium'),
+                static::get('ticker_position', 'bottom'),
+            ),
             'clock' => [
                 'enabled' => (bool) static::get('clock_enabled', '0'),
                 'show_date' => (bool) static::get('clock_show_date', '1'),
             ],
         ];
+    }
+
+    /** Ticker shape sent to the TV; shared by the screen-wide ticker and a slide's own ticker. */
+    public static function ticker(bool $enabled, string $text, ?string $color, ?string $bg, ?string $speed, ?string $position): array
+    {
+        $lines = static::tickerLines($text);
+        $speed = array_key_exists((string) $speed, self::TICKER_SPEEDS) ? $speed : 'medium';
+
+        return [
+            'enabled' => $enabled && $lines !== [],
+            'messages' => $lines,
+            'color' => $color ?: '#FFFFFF',
+            'bg' => $bg ?: '#B91C1C',
+            'speed' => self::TICKER_SPEEDS[$speed],
+            'speed_name' => $speed,
+            'position' => $position === 'top' ? 'top' : 'bottom',
+            'raw' => $text,
+        ];
+    }
+
+    /** Up to 3 messages, one per line. */
+    public static function tickerLines(?string $text): array
+    {
+        return array_slice(array_values(array_filter(array_map('trim', preg_split('/\r?\n/', (string) $text)))), 0, 3);
     }
 
     public static function defaultOrientation(): string

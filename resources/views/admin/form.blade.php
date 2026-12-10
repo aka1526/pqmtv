@@ -363,6 +363,58 @@
             </fieldset>
 
             <fieldset>
+                <legend>📰 ตัวอักษรวิ่ง <span class="hint">(แถบข้อความวิ่งด้านบน/ล่างของจอ ขณะแสดงรายการนี้)</span></legend>
+                @php
+                    $tickerMode = old('ticker_mode', $slide->ticker_mode ?: 'global');
+                    $globalTicker = \App\Models\Setting::screen()['ticker'];
+                @endphp
+                <div class="f">
+                    <div class="seg">
+                        @foreach (\App\Models\Slide::TICKER_MODES as $tv => $tl)
+                            <label><input type="radio" name="ticker_mode" value="{{ $tv }}" @checked($tickerMode === $tv)><span>{{ $tl }}</span></label>
+                        @endforeach
+                    </div>
+                    <div class="hint" id="tickerGlobalHint" style="margin-top:6px">
+                        ตัวอักษรวิ่งรวม (หน้า <a href="{{ route('settings.edit') }}" target="_blank">ตั้งค่าหน้าจอ</a>):
+                        {{ $globalTicker['enabled'] ? implode('  ◆  ', $globalTicker['messages']) : 'ปิดอยู่ — รายการนี้จะไม่มีตัวอักษรวิ่ง' }}
+                    </div>
+                </div>
+                <div id="ownTicker">
+                    <div class="f">
+                        <label for="ticker_text">ข้อความวิ่ง <span class="hint">(สูงสุด 3 ข้อความ · บรรทัดละ 1 ข้อความ)</span></label>
+                        <textarea id="ticker_text" name="ticker_text" rows="3" placeholder="ยินดีต้อนรับสู่บริษัท ...&#10;Wi-Fi: Guest / รหัส 12345678&#10;ห้องประชุมชั้น 3">{{ old('ticker_text', $slide->ticker_text) }}</textarea>
+                    </div>
+                    <div class="cols">
+                        <div class="f">
+                            <label>สีตัวอักษร</label>
+                            <div class="color"><input type="color" data-sync="ticker_color" value="{{ $v('ticker_color') ?: '#FFFFFF' }}"><input type="text" id="ticker_color" name="ticker_color" value="{{ $v('ticker_color') ?: '#FFFFFF' }}" maxlength="7"></div>
+                        </div>
+                        <div class="f">
+                            <label>สีแถบพื้นหลัง</label>
+                            <div class="color"><input type="color" data-sync="ticker_bg" value="{{ $v('ticker_bg') ?: '#B91C1C' }}"><input type="text" id="ticker_bg" name="ticker_bg" value="{{ $v('ticker_bg') ?: '#B91C1C' }}" maxlength="7"></div>
+                        </div>
+                    </div>
+                    <div class="cols">
+                        <div class="f">
+                            <label for="ticker_speed">ความเร็ว</label>
+                            <select id="ticker_speed" name="ticker_speed">
+                                @foreach (['slow' => 'ช้า', 'medium' => 'กลาง', 'fast' => 'เร็ว'] as $sv => $sl)
+                                    <option value="{{ $sv }}" @selected(($v('ticker_speed') ?: 'medium') === $sv)>{{ $sl }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="f">
+                            <label for="ticker_position">ตำแหน่ง</label>
+                            <select id="ticker_position" name="ticker_position">
+                                <option value="bottom" @selected(($v('ticker_position') ?: 'bottom') === 'bottom')>ด้านล่าง</option>
+                                <option value="top" @selected($v('ticker_position') === 'top')>ด้านบน</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </fieldset>
+
+            <fieldset>
                 <legend>รูปภาพประกอบ <span class="hint">(โลโก้ / รูปแขก)</span></legend>
                 <div class="f">
                     <div class="upload">
@@ -664,6 +716,17 @@
         own: 'เพลงพื้นหลังรวมจะหยุดชั่วคราว แล้วเล่นเพลงนี้ตั้งแต่ต้นทุกครั้งที่ข้อความนี้ขึ้นจอ (วนซ้ำถ้าเพลงสั้นกว่าเวลาแสดง)',
         off: 'จอเงียบขณะแสดงข้อความนี้ (เสียงวิดีโอยังเล่นได้ถ้าเปิดไว้)'
     };
+    function tickerModeChanged() {
+        var r = document.querySelector('input[name=ticker_mode]:checked');
+        var mode = r ? r.value : 'global';
+        document.getElementById('ownTicker').style.display = mode === 'own' ? '' : 'none';
+        document.getElementById('tickerGlobalHint').style.display = mode === 'global' ? '' : 'none';
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('input[name=ticker_mode]'), function (r) {
+        r.addEventListener('change', tickerModeChanged);
+    });
+    tickerModeChanged();
+
     function musicModeChanged() {
         var mode = (form.querySelector('input[name=music_mode]:checked') || {}).value || 'global';
         document.getElementById('ownMusic').style.display = mode === 'own' ? '' : 'none';

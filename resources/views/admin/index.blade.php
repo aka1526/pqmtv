@@ -84,6 +84,7 @@
                         @if ($slide->layout && $slide->layout !== 'full')<span>▦ {{ \App\Models\Slide::LAYOUTS[$slide->layout][0] ?? $slide->layout }}</span>@endif
                         @if ($slide->orientation === 'portrait')<span>▯ แนวตั้ง</span>@elseif ($slide->orientation === 'landscape')<span>▭ แนวนอน</span>@endif
                         @if ($slide->music_mode === 'own' && $slide->music)<span title="{{ $slide->music_name }}">🎵 เพลงเฉพาะ{{ $slide->wait_music ? ' (จนจบ)' : '' }}</span>@elseif ($slide->music_mode === 'off')<span>🔇 ไม่มีเพลง</span>@endif
+                        @if ($slide->ticker_mode === 'own')<span title="{{ $slide->ticker_text }}">📰 ข้อความวิ่งเฉพาะ</span>@elseif ($slide->ticker_mode === 'off')<span>📰 ไม่มีข้อความวิ่ง</span>@endif
                         <span>แก้ไข {{ $slide->updated_at?->format('d/m/Y H:i') }}</span>
                     </div>
                     <div class="row" style="margin-top:2px">📺 {{ \App\Models\Device::describeTargets($slide->device_ids) }}</div>

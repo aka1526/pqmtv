@@ -55,7 +55,7 @@ class SettingsController extends Controller
         Setting::put('music_shuffle', $request->boolean('music_shuffle') ? '1' : '0');
 
         // up to 3 ticker messages, one per line (same idea as SmartScheduler's line ticker)
-        $lines = array_slice(array_values(array_filter(array_map('trim', preg_split('/\r?\n/', (string) $request->input('ticker_text'))))), 0, 3);
+        $lines = Setting::tickerLines($request->input('ticker_text'));
         Setting::put('ticker_text', implode("\n", $lines));
         Setting::put('ticker_enabled', $request->boolean('ticker_enabled') ? '1' : '0');
         foreach (['ticker_color', 'ticker_bg', 'ticker_speed', 'ticker_position'] as $key) {

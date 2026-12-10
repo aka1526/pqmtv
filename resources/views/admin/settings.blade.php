@@ -180,8 +180,8 @@
     </fieldset>
 
     <fieldset>
-        <legend>📰 ตัวอักษรวิ่ง (News Ticker)</legend>
-        <span class="hint">แถบข้อความวิ่งด้านบนหรือล่างของจอ · ใส่ได้สูงสุด 3 ข้อความ (บรรทัดละ 1 ข้อความ) วิ่งต่อกัน</span>
+        <legend>📰 ตัวอักษรวิ่งรวม (News Ticker)</legend>
+        <span class="hint">ค่ากลางสำหรับรายการที่เลือก "ใช้ตัวอักษรวิ่งรวม" และหน้า Coming Soon · ถ้าต้องการข้อความวิ่งต่างกันในแต่ละรายการ ตั้งได้ในหน้าแก้ไขข้อความ (ส่วน 📰 ตัวอักษรวิ่ง) · ใส่ได้สูงสุด 3 ข้อความ (บรรทัดละ 1 ข้อความ)</span>
         <div class="f">
             <input type="hidden" name="ticker_enabled" value="0">
             <label class="check"><input type="checkbox" name="ticker_enabled" value="1" @checked(old('ticker_enabled', $t['enabled']))> แสดงตัวอักษรวิ่ง</label>

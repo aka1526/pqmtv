@@ -14,6 +14,7 @@ class Slide extends Model
         'font', 'text_align', 'v_align', 'text_shadow', 'animation',
         'bg_color', 'bg_color2', 'bg_image', 'bg_fit', 'bg_overlay', 'bg_video', 'video_sound', 'wait_video',
         'music_mode', 'music_volume', 'wait_music',
+        'ticker_mode', 'ticker_text', 'ticker_color', 'ticker_bg', 'ticker_speed', 'ticker_position',
         'image', 'image_position', 'image_size',
         'duration', 'is_active', 'sort_order',
         'start_at', 'end_at', 'days', 'time_from', 'time_to', 'device_ids',
@@ -212,6 +213,7 @@ class Slide extends Model
             'video_sound' => $this->video_sound,
             'wait_video' => $this->wait_video,
             'music' => $this->displayMusic(),
+            'ticker' => $this->displayTicker(),
             'image' => $this->image ? '/'.$this->image : null,
             'image_position' => $this->image_position,
             'image_size' => $this->image_size,
@@ -219,6 +221,18 @@ class Slide extends Model
             'layout' => $this->layout ?: 'full',
             'zones' => $this->displayZones(),
         ];
+    }
+
+    public const TICKER_MODES = ['global' => 'ใช้ตัวอักษรวิ่งรวม', 'own' => 'ข้อความวิ่งของรายการนี้', 'off' => 'ไม่แสดง'];
+
+    /** Ticker shown while this slide is on screen (already resolved: the TV doesn't need the screen-wide one). */
+    public function displayTicker(?array $global = null): array
+    {
+        return match ($this->ticker_mode ?: 'global') {
+            'own' => Setting::ticker(true, (string) $this->ticker_text, $this->ticker_color, $this->ticker_bg, $this->ticker_speed, $this->ticker_position),
+            'off' => Setting::ticker(false, '', null, null, null, null),
+            default => $global ?? Setting::screen()['ticker'],
+        };
     }
 
     /** What the TV plays while this slide is on screen. */

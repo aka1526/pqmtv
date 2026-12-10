@@ -471,4 +471,35 @@ class WelcomeDisplayTest extends TestCase
         $this->assertNull($slide->fresh()->music);
         $this->assertSame('global', $slide->fresh()->displayMusic()['mode']);
     }
+
+    public function test_slide_ticker_global_own_and_off(): void
+    {
+        // screen-wide ticker from the settings page
+        \App\Models\Setting::put('ticker_enabled', '1');
+        \App\Models\Setting::put('ticker_text', "ข่าวรวม");
+
+        $this->admin()->post('/admin/slides', $this->validPayload(['title' => 'uses global', 'sort_order' => 1]))->assertSessionHasNoErrors();
+        $this->admin()->post('/admin/slides', $this->validPayload([
+            'title' => 'own ticker', 'sort_order' => 2, 'ticker_mode' => 'own',
+            'ticker_text' => "หนึ่ง\nสอง\nสาม\nสี่", 'ticker_color' => '#000000', 'ticker_bg' => '#FDE68A',
+            'ticker_speed' => 'fast', 'ticker_position' => 'top',
+        ]))->assertSessionHasNoErrors();
+        $this->admin()->post('/admin/slides', $this->validPayload(['title' => 'no ticker', 'sort_order' => 3, 'ticker_mode' => 'off']))->assertSessionHasNoErrors();
+        $this->admin()->post('/admin/slides', $this->validPayload(['title' => 'bad', 'ticker_mode' => 'own', 'ticker_text' => '']))
+            ->assertSessionHasErrors('ticker_text');
+
+        $res = $this->getJson('/api/display')->assertOk();
+        $t = collect($res->json('slides'))->keyBy('title')->map(fn ($s) => $s['ticker']);
+        $this->assertSame(['ข่าวรวม'], $t['uses global']['messages']);
+        $this->assertTrue($t['uses global']['enabled']);
+        $this->assertSame(['หนึ่ง', 'สอง', 'สาม'], $t['own ticker']['messages']);   // max 3 lines
+        $this->assertSame(['#000000', '#FDE68A', 'top', 260], [$t['own ticker']['color'], $t['own ticker']['bg'], $t['own ticker']['position'], $t['own ticker']['speed']]);
+        $this->assertFalse($t['no ticker']['enabled']);
+        // the screen-wide ticker is still sent for the Coming Soon screen
+        $this->assertSame(['ข่าวรวม'], $res->json('screen.ticker.messages'));
+
+        $this->admin()->get('/admin')->assertSee('ข้อความวิ่งเฉพาะ')->assertSee('ไม่มีข้อความวิ่ง');
+        $slide = \App\Models\Slide::where('title', 'own ticker')->first();
+        $this->admin()->get("/admin/slides/{$slide->id}/edit")->assertOk()->assertSee('หนึ่ง');
+    }
 }

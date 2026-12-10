@@ -30,6 +30,7 @@ class DisplayController extends Controller
 
         $onAir = Slide::onAirNow($device, $orientation);
         $slides = $onAir->map->toDisplayArray()->values();
+        $screen = Setting::screen();
 
         // nothing on air: work out what comes next for the "Coming Soon" screen
         $next = null;
@@ -66,7 +67,7 @@ class DisplayController extends Controller
                 'slides' => $slides,
                 'popups' => $popups,
                 'music' => Setting::music(),
-                'screen' => Setting::screen(),
+                'screen' => $screen,
                 'command' => $command,
             ])
             ->header('Cache-Control', 'no-store');

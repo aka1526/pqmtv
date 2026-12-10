@@ -165,6 +165,12 @@ class SlideController extends Controller
             // 100 MB (php.ini post_max_size is 100M); H.264 MP4 plays on virtually every TV box
             'bg_video_file' => ['nullable', 'file', 'mimes:mp4,m4v,webm', 'max:102400'],
             'music_mode' => 'nullable|in:global,own,off',
+            'ticker_mode' => 'nullable|in:global,own,off',
+            'ticker_text' => 'nullable|string|max:3000|required_if:ticker_mode,own',
+            'ticker_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'ticker_bg' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'ticker_speed' => 'nullable|in:slow,medium,fast',
+            'ticker_position' => 'nullable|in:top,bottom',
             'music_volume' => 'nullable|integer|min:0|max:100',
             // mp3 is the main target; the rest also play in Android WebView. 50 MB like the shared music.
             'music_file' => ['nullable', 'file', 'mimes:mp3,mpga,m4a,mp4,aac,ogg,oga,wav', 'max:51200'],
@@ -189,6 +195,7 @@ class SlideController extends Controller
             'title.required' => 'กรุณาใส่ข้อความต้อนรับ',
             'end_at.after' => 'วันเวลาสิ้นสุดต้องอยู่หลังวันเวลาเริ่ม',
             'device_ids.required_if' => 'กรุณาเลือกเครื่องอย่างน้อย 1 เครื่อง',
+            'ticker_text.required_if' => 'กรุณาใส่ข้อความวิ่งของรายการนี้ (หรือเลือก "ใช้ตัวอักษรวิ่งรวม")',
             'zones.*.url.url' => 'URL ของช่อง B/C ต้องขึ้นต้นด้วย http:// หรือ https://',
             '*.max' => 'ไฟล์หรือข้อความใหญ่เกินกำหนด',
             'music_file.mimes' => 'ไฟล์เพลงต้องเป็น mp3, m4a, aac, ogg หรือ wav',
@@ -212,6 +219,11 @@ class SlideController extends Controller
         $data['music_mode'] = $data['music_mode'] ?? 'global';
         $data['music_volume'] = $data['music_volume'] ?? 80;
         $data['wait_music'] = $request->boolean('wait_music');
+        $data['ticker_mode'] = $data['ticker_mode'] ?? 'global';
+        $data['ticker_text'] = implode("\n", \App\Models\Setting::tickerLines($data['ticker_text'] ?? '')) ?: null;
+        foreach (['ticker_color' => '#FFFFFF', 'ticker_bg' => '#B91C1C', 'ticker_speed' => 'medium', 'ticker_position' => 'bottom'] as $k => $def) {
+            $data[$k] = $data[$k] ?? $def;
+        }
         if (! $request->boolean('use_gradient')) {
             $data['bg_color2'] = null;
         }
