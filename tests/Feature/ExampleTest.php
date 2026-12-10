@@ -10,10 +10,10 @@ class ExampleTest extends TestCase
     /**
      * A basic test example.
      */
-    public function test_home_redirects_to_admin(): void
+    public function test_home_asks_guest_to_log_in(): void
     {
         $response = $this->get('/');
 
-        $response->assertRedirect("/admin");
+        $response->assertRedirect("/login");
     }
 }
