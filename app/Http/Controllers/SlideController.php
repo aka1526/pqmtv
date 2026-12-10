@@ -84,7 +84,9 @@ class SlideController extends Controller
         $this->handleZones($request, $slide);
         $slide->save();
 
-        return redirect()->route('slides.edit', $slide)->with('status', 'บันทึกแล้ว — จอทีวีจะเปลี่ยนภายในไม่กี่วินาที');
+        return redirect()->route('slides.edit', $slide)->with('status', $slide->isEmptyAlbum()
+            ? 'บันทึกแล้ว — ⚠️ อัลบั้มนี้ยังไม่มีไฟล์ ทีวีจะข้ามช่องนี้ไปจนกว่าจะเพิ่มรูปหรือวิดีโอ'
+            : 'บันทึกแล้ว — จอทีวีจะเปลี่ยนภายในไม่กี่วินาที');
     }
 
     public function destroy(Slide $slide)
@@ -218,11 +220,9 @@ class SlideController extends Controller
         $data['kind'] = $data['kind'] ?? 'welcome';
         $data['title'] = $data['title'] ?? ''; // album slides may have no text
         if ($data['kind'] === 'album') {
-            // an album needs at least one picture / video: count what stays plus what is being uploaded
-            $a = Slide::ALBUM_ZONE;
-            $removed = array_map('intval', (array) $request->input("zones.$a.remove", []));
-            $kept = array_diff_key(((array) $slide?->zones)[$a]['items'] ?? [], array_flip($removed));
-            if (! $kept && ! $request->file("zone_files.$a")) {
+            // a new album needs at least one picture / video. An existing one may be emptied (all files
+            // ticked for removal): it is then skipped on the TV until files are added again.
+            if (! $slide?->exists && ! $request->file('zone_files.'.Slide::ALBUM_ZONE)) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['zone_files' => 'กรุณาเลือกรูปหรือวิดีโอใส่อัลบั้มอย่างน้อย 1 ไฟล์']);
             }
         }

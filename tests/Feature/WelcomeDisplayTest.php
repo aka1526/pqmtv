@@ -319,6 +319,13 @@ class WelcomeDisplayTest extends TestCase
         $this->admin()->get('/admin/slides/create?channel=5')->assertOk()->assertSee('name="channel" id="channelValue" value="5"', false);
         $this->admin()->get("/admin/slides/{$album->id}/edit")->assertSee('ย้ายรายการนี้ไปช่องอื่น');
 
+        // removing every file of an existing album is allowed; the TV then skips it
+        $this->admin()->put("/admin/slides/{$copy->id}", $this->validPayload([
+            'kind' => 'album', 'title' => '', 'zones' => [2 => ['remove' => [0]]],
+        ]))->assertSessionHasNoErrors()->assertSessionHas('status', fn ($m) => str_contains($m, 'ยังไม่มีไฟล์'));
+        $this->assertTrue($copy->fresh()->isEmptyAlbum());
+        $this->assertNotContains($copy->id, collect($this->getJson('/api/display')->json('slides'))->pluck('id')->all());
+
         // a named channel shows its name; switching a channel off takes it off the TV (and off the remote)
         $album->update(['name' => 'ภาพกิจกรรม']);
         $this->admin()->get('/admin')->assertSee('📡 ช่อง 2: ภาพกิจกรรม');

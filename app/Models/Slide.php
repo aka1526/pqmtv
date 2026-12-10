@@ -69,7 +69,7 @@ class Slide extends Model
         $now = now();
 
         return static::playlist()->get()
-            ->filter(fn (Slide $s) => $s->scheduleState($now) === 'on' && $s->showsOn($device, $orientation))
+            ->filter(fn (Slide $s) => $s->scheduleState($now) === 'on' && $s->showsOn($device, $orientation) && ! $s->isEmptyAlbum())
             ->values();
     }
 
@@ -264,6 +264,12 @@ class Slide extends Model
     public function isAlbum(): bool
     {
         return $this->kind === 'album';
+    }
+
+    /** An album whose files were all removed: nothing to show, so the TV skips it. */
+    public function isEmptyAlbum(): bool
+    {
+        return $this->isAlbum() && empty(((array) $this->zones)[self::ALBUM_ZONE]['items'] ?? []);
     }
 
     /** Short label for lists: the name, else the title, else (album) "อัลบั้ม N รายการ". */
