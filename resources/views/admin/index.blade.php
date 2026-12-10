@@ -79,7 +79,7 @@
                     <strong title="{{ $slide->title }}">{{ $slide->label() }}</strong>
                     <div class="row">
                         @php $state = $slide->is_active ? $slide->scheduleState() : 'hidden'; @endphp
-                        <span class="badge {{ $state === 'on' ? 'on' : 'off' }}">{{ ['on' => '● กำลังแสดง', 'waiting' => 'รอเวลา', 'ended' => 'หมดเวลา', 'hidden' => 'ซ่อน'][$state] }}</span>
+                        <span class="badge {{ $state === 'on' ? 'on' : 'off' }}">{{ ['on' => '● กำลังแสดง', 'waiting' => 'รอเวลา', 'ended' => 'หมดเวลา', 'hidden' => '⚫ ปิดอยู่'][$state] }}</span>
                         @if ($slide->channel)<span class="badge ch" title="กดเลข {{ $slide->channel }} บนรีโมท">📡 ช่อง {{ $slide->channel }}: {{ $slide->channelName() }}</span>@endif
                         <span>ลำดับ {{ $slide->sort_order }}</span>
                         @if ($slide->isAlbum())
@@ -103,7 +103,7 @@
                     <a class="btn btn-sm" href="{{ route('display', ['slide' => $slide->id]) }}" target="_blank" rel="noopener" title="เปิดดูรายการนี้เต็มจอ (ดูได้แม้ซ่อนอยู่หรือยังไม่ถึงเวลา)">🖥️ เปิดจอแสดงผล</a>
                     <form method="POST" action="{{ route('slides.toggle', $slide) }}">
                         @csrf
-                        <button class="btn btn-sm" type="submit">{{ $slide->is_active ? 'ซ่อน' : 'แสดง' }}</button>
+                        <button class="btn btn-sm" type="submit" title="{{ $slide->is_active ? 'ปิดช่องนี้: ไม่ขึ้นบนจอและกดเลขบนรีโมทไม่ได้' : 'เปิดช่องนี้กลับมาแสดงบนจอ' }}">{{ $slide->is_active ? '⚫ ปิด' : '🟢 เปิด' }}</button>
                     </form>
                     <form method="POST" action="{{ route('slides.duplicate', $slide) }}">
                         @csrf

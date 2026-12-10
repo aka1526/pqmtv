@@ -312,6 +312,16 @@ class WelcomeDisplayTest extends TestCase
         $this->assertNull($copy->channel);
         $this->assertCount(1, $copy->zones[Slide::ALBUM_ZONE]['items']);
         $this->admin()->get("/admin/slides/{$copy->id}/edit")->assertSee('ช่อง 2: 🖼 อัลบั้มรูป / วิดีโอ</option>', false);
+
+        // a named channel shows its name; switching a channel off takes it off the TV (and off the remote)
+        $album->update(['name' => 'ภาพกิจกรรม']);
+        $this->admin()->get('/admin')->assertSee('📡 ช่อง 2: ภาพกิจกรรม');
+        $this->admin()->put("/admin/slides/{$album->id}", $this->validPayload(['kind' => 'album', 'title' => '', 'name' => 'ภาพกิจกรรม', 'channel' => 2, 'is_active' => '0']))
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($album->fresh()->is_active);
+        $this->assertNull(collect($this->getJson('/api/display?device=tv-box1')->json('slides'))->firstWhere('channel', 2));
+        $this->admin()->get('/admin')->assertSee('⚫ ปิดอยู่');
+        $this->admin()->get("/admin/slides/{$album->id}/edit")->assertSee('value="0" checked', false);
     }
 
     public function test_slides_can_target_specific_devices(): void

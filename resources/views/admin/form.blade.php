@@ -98,6 +98,14 @@
                     @endforeach
                 </div>
                 <div class="f" style="margin-top:12px">
+                    <label>สถานะช่อง <span class="hint">(ปิด = ไม่ขึ้นบนจอทีวี และกดเลขบนรีโมทไม่ได้ · ข้อมูลยังอยู่ เปิดกลับได้ทุกเมื่อ)</span></label>
+                    @php $on = (bool) old('is_active', $slide->exists ? $slide->is_active : true); @endphp
+                    <div class="seg onoff">
+                        <label><input type="radio" name="is_active" value="1" @checked($on)><span>🟢 เปิด</span></label>
+                        <label><input type="radio" name="is_active" value="0" @checked(! $on)><span>⚫ ปิด</span></label>
+                    </div>
+                </div>
+                <div class="f" style="margin-top:12px">
                     <label for="name">🏷 ชื่อช่อง / ชื่อรายการ <span class="hint">(ขึ้นในหน้ารายการ หน้าอุปกรณ์ และป้ายมุมจอตอนกดเลขบนรีโมท)</span></label>
                     <input type="text" id="name" name="name" value="{{ $v('name') }}" maxlength="100" placeholder="เช่น ต้อนรับลูกค้า, ภาพกิจกรรม, วิดีโอแนะนำบริษัท">
                 </div>
@@ -451,10 +459,6 @@
                         <input type="number" id="sort_order" name="sort_order" min="0" value="{{ $v('sort_order') }}">
                         <span class="hint">น้อย = แสดงก่อน</span>
                     </div>
-                </div>
-                <div class="f">
-                    <input type="hidden" name="is_active" value="0">
-                    <label class="check"><input type="checkbox" name="is_active" value="1" @checked($v('is_active'))> แสดงบนจอทีวี</label>
                 </div>
             </fieldset>
             <fieldset>
