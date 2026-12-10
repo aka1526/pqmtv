@@ -1,0 +1,14 @@
+/* Thai fonts served from this server (no Google Fonts / CDN needed, works offline).
+   From github.com/google/fonts, SIL Open Font License 1.1 (see OFL.txt). */
+@font-face { font-family: 'Kanit'; font-style: normal; font-weight: 300; font-display: swap; src: url('Kanit-Light.woff2') format('woff2'); }
+@font-face { font-family: 'Kanit'; font-style: normal; font-weight: 400; font-display: swap; src: url('Kanit-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'Kanit'; font-style: normal; font-weight: 600; font-display: swap; src: url('Kanit-SemiBold.woff2') format('woff2'); }
+@font-face { font-family: 'Prompt'; font-style: normal; font-weight: 400; font-display: swap; src: url('Prompt-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'Prompt'; font-style: normal; font-weight: 600; font-display: swap; src: url('Prompt-SemiBold.woff2') format('woff2'); }
+@font-face { font-family: 'Sarabun'; font-style: normal; font-weight: 400; font-display: swap; src: url('Sarabun-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'Sarabun'; font-style: normal; font-weight: 600; font-display: swap; src: url('Sarabun-SemiBold.woff2') format('woff2'); }
+@font-face { font-family: 'Mitr'; font-style: normal; font-weight: 400; font-display: swap; src: url('Mitr-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'Mitr'; font-style: normal; font-weight: 600; font-display: swap; src: url('Mitr-SemiBold.woff2') format('woff2'); }
+@font-face { font-family: 'Chakra Petch'; font-style: normal; font-weight: 400; font-display: swap; src: url('ChakraPetch-Regular.woff2') format('woff2'); }
+@font-face { font-family: 'Chakra Petch'; font-style: normal; font-weight: 600; font-display: swap; src: url('ChakraPetch-SemiBold.woff2') format('woff2'); }
+@font-face { font-family: 'Itim'; font-style: normal; font-weight: 400; font-display: swap; src: url('Itim-Regular.woff2') format('woff2'); }
