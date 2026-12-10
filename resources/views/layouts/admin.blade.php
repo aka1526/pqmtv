@@ -104,10 +104,7 @@
     <nav>
         <a href="{{ route('slides.index') }}" @class(['active' => request()->routeIs('slides.index')])>📋 รายการทั้งหมด</a>
         <a href="{{ route('slides.create') }}" @class(['active' => request()->routeIs('slides.create', 'slides.edit')])>＋ เพิ่มข้อความ</a>
-        <a href="{{ route('popups.index') }}" @class(['active' => request()->routeIs('popups.*')])>📢 ข้อความด่วน</a>
         <a href="{{ route('devices.index') }}" @class(['active' => request()->routeIs('devices.*')])>📺 อุปกรณ์</a>
-        <a href="{{ route('settings.edit') }}" @class(['active' => request()->routeIs('settings.*')])>⚙️ ตั้งค่าหน้าจอ</a>
-        <a href="{{ route('display') }}" target="_blank">เปิดจอแสดงผล ↗</a>
         @if (config('app.admin_password') !== '')
             <form method="POST" action="{{ route('logout') }}" style="margin:0">
                 @csrf
