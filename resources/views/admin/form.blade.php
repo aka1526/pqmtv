@@ -26,6 +26,7 @@
     .layout { display: grid; grid-template-columns: minmax(380px, 520px) 1fr; gap: 24px; align-items: start; }
     @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } .preview-col { order: -1; position: static !important; } }
     fieldset { border: 0; margin: 0 0 16px; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+    .ch-move-d { margin-top: 8px; font-size: 14px; } .ch-move-d summary { cursor: pointer; color: #6d28d9; }
     .ch-move { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-size: 14px; }
     fieldset.kind-box { border: 2px solid #fbcfe8; background: #fff8fc; }
     fieldset.target-box { border: 2px solid #c7d2fe; background: #f8faff; }
@@ -100,9 +101,11 @@
                         $usedChannels = \App\Models\Slide::whereNotNull('channel')->when($slide->exists, fn ($q) => $q->whereKeyNot($slide->id))
                             ->orderBy('sort_order')->orderBy('id')->get()->groupBy('channel');
                     @endphp
-                    {{-- "ช่อง 1: <channel name>" / "ช่อง 3: ว่าง"; the script keeps the chosen one in step with the name / type --}}
+                    {{-- The picker works as a channel switcher: a channel with a slide opens that slide, an empty one starts a
+                         new slide for it. The number saved for this slide is the hidden input (moved via "ย้ายรายการนี้ไปช่องอื่น"). --}}
                     @php $chosenChannel = (string) old('channel', $slide->channel); @endphp
-                    <select id="channel" name="channel" style="max-width:520px">
+                    <input type="hidden" name="channel" id="channelValue" value="{{ $chosenChannel }}">
+                    <select id="channel" style="max-width:520px">
                         <option value="">— ไม่กำหนด —</option>
                         @for ($ch = 1; $ch <= 9; $ch++)
                             @php
@@ -111,18 +114,26 @@
                                 $myName = trim((string) old('name', $slide->name));
                                 $text = $mine ? ($myName !== '' ? $myName : \App\Models\Slide::KINDS[$kind === 'album' ? 'album' : 'welcome']).($others ? ' (ซ้ำกับ '.$others.')' : '') : ($others ?: 'ว่าง');
                             @endphp
-                            <option value="{{ $ch }}" data-others="{{ $others }}" @selected($mine)>ช่อง {{ $ch }}: {{ $text }}</option>
+                            <option value="{{ $ch }}" data-others="{{ $others }}" data-edit="{{ isset($usedChannels[$ch]) ? route('slides.edit', $usedChannels[$ch]->first()) : '' }}" @selected($mine)>ช่อง {{ $ch }}: {{ $text }}</option>
                         @endfor
                     </select>
-                    <div class="hint" style="margin-top:4px">1 รายการ = 1 ช่อง · อยากได้หลายช่อง ให้เพิ่มรายการใหม่ (หรือกด "คัดลอก" ที่การ์ดรายการ) แล้วตั้งเลขช่องอื่น</div>
-                    @if ($slide->exists && $slide->channel)
-                        {{-- changing the number of an existing slide MOVES it; offer a new slide for the new channel instead --}}
+                    <div class="hint" style="margin-top:4px">เลือกช่องเพื่อสลับไปแก้ช่องนั้น · ช่องที่ "ว่าง" = สร้างช่องใหม่</div>
+                    @if ($slide->exists)
+                        <details class="ch-move-d" @if ((string) $slide->channel !== $chosenChannel) open @endif>
+                            <summary>ย้ายรายการนี้ไปช่องอื่น…</summary>
+                            <select id="channelMoveSel" style="max-width:320px;margin-top:6px">
+                                <option value="__">— เลือกช่องที่จะย้ายไป —</option>
+                                <option value="">ไม่กำหนดเลขช่อง</option>
+                                @for ($ch = 1; $ch <= 9; $ch++)
+                                    @if ((string) $slide->channel !== (string) $ch && ! isset($usedChannels[$ch]))
+                                        <option value="{{ $ch }}">ช่อง {{ $ch }} (ว่าง)</option>
+                                    @endif
+                                @endfor
+                            </select>
+                        </details>
                         <div id="channelMove" class="ch-move" style="display:none">
-                            ⚠️ ถ้าบันทึก รายการนี้จะ<b>ย้าย</b>จากช่อง {{ $slide->channel }} ไป<b id="chMoveTo"></b> และช่อง {{ $slide->channel }} จะว่าง
-                            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-                                <a class="btn btn-sm btn-primary" id="chNewLink" href="#">➕ สร้างช่องใหม่แทน (ช่อง {{ $slide->channel }} อยู่เหมือนเดิม)</a>
-                                <button type="button" class="btn btn-sm" id="chKeep">ยกเลิก คงช่อง {{ $slide->channel }}</button>
-                            </div>
+                            ⚠️ เมื่อกดบันทึก รายการนี้จะย้ายจาก{{ $slide->channel ? 'ช่อง '.$slide->channel : 'ไม่มีเลขช่อง' }} ไป<b id="chMoveTo"></b>
+                            <button type="button" class="btn btn-sm" id="chKeep" style="margin-left:8px">ยกเลิกการย้าย</button>
                         </div>
                     @endif
                 </div>
@@ -778,33 +789,51 @@
     // channel picker: the chosen number shows this slide's type, the others show what uses them
     var kindNames = @json(\App\Models\Slide::KINDS);
     var channelSelect = document.getElementById('channel');
+    var channelValue = document.getElementById('channelValue');
     function channelLabels() {
         var name = (val('name') || '').trim();
         var mine = name || kindNames[val('kind') === 'album' ? 'album' : 'welcome'];
         Array.prototype.forEach.call(channelSelect.options, function (o) {
             if (!o.value) return;
             var others = o.getAttribute('data-others');
-            o.textContent = 'ช่อง ' + o.value + ': ' + (o.selected ? mine + (others ? ' (ซ้ำกับ ' + others + ')' : '') : (others || 'ว่าง'));
+            o.textContent = 'ช่อง ' + o.value + ': ' + (o.value === channelValue.value ? mine + (others ? ' (ซ้ำกับ ' + others + ')' : '') : (others || 'ว่าง'));
         });
+        channelSelect.value = channelValue.value;
     }
-    channelSelect.addEventListener('change', channelLabels);
-    var chMove = document.getElementById('channelMove');
-    if (chMove) {
-        var chOriginal = @json((string) $slide->channel), chCreate = @json(route('slides.create'));
-        var syncMove = function () {
-            var v = channelSelect.value, moving = v !== chOriginal;
-            chMove.style.display = moving ? 'block' : 'none';
-            if (!moving) return;
-            document.getElementById('chMoveTo').textContent = v ? 'ช่อง ' + v : '"ไม่กำหนด"';
-            var link = document.getElementById('chNewLink');
-            link.href = chCreate + (v ? '?channel=' + v : '');
-            link.style.display = v ? '' : 'none';
-        };
-        channelSelect.addEventListener('change', syncMove);
-        document.getElementById('chKeep').addEventListener('click', function () {
-            channelSelect.value = chOriginal; channelLabels(); syncMove();
-        });
-        syncMove();
+
+    // unsaved changes: ask before switching to another channel
+    var dirty = false;
+    function markDirty(e) { if (e.target.id !== 'channel' && e.target.id !== 'channelMoveSel') dirty = true; }
+    form.addEventListener('input', markDirty);
+    form.addEventListener('change', markDirty);
+    form.addEventListener('submit', function () { dirty = false; });
+
+    var EDITING = @json($slide->exists), originalChannel = @json((string) $slide->channel), createUrl = @json(route('slides.create'));
+    channelSelect.addEventListener('change', function () {
+        var v = channelSelect.value;
+        if (v === channelValue.value) return;
+        var opt = channelSelect.options[channelSelect.selectedIndex];
+        var other = opt.getAttribute('data-edit');
+        if (!EDITING && !other) { channelValue.value = v; channelLabels(); return; } // new slide: just pick its number
+        if (!other && !v) { moveTo(''); return; }                                     // "ไม่กำหนด" = take this slide off its number
+        if (dirty && !confirm('มีการแก้ไขที่ยังไม่ได้บันทึก — ออกจากหน้านี้โดยไม่บันทึก?')) { channelLabels(); return; }
+        location.href = other || createUrl + '?channel=' + v;
+    });
+
+    // moving this slide to another number (explicit, from "ย้ายรายการนี้ไปช่องอื่น…")
+    var chMove = document.getElementById('channelMove'), moveSel = document.getElementById('channelMoveSel');
+    function moveTo(v) {
+        channelValue.value = v;
+        channelLabels();
+        if (!chMove) return;
+        var moving = v !== originalChannel;
+        chMove.style.display = moving ? 'block' : 'none';
+        document.getElementById('chMoveTo').textContent = v ? 'ช่อง ' + v : 'ไม่มีเลขช่อง';
+    }
+    if (moveSel) {
+        moveSel.addEventListener('change', function () { if (moveSel.value !== '__') moveTo(moveSel.value); });
+        document.getElementById('chKeep').addEventListener('click', function () { moveSel.value = '__'; moveTo(originalChannel); });
+        if (channelValue.value !== originalChannel) moveTo(channelValue.value);
     }
     document.getElementById('name').addEventListener('input', channelLabels);
     Array.prototype.forEach.call(document.querySelectorAll('input[name=kind]'), function (r) {
