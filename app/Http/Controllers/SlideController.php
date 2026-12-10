@@ -146,7 +146,7 @@ class SlideController extends Controller
             'name' => 'nullable|string|max:100',
             'kind' => 'nullable|in:welcome,album',
             'channel' => 'nullable|integer|between:1,9',
-            'title' => 'required_unless:kind,album|nullable|string|max:500',
+            'title' => 'nullable|string|max:500',
             'subtitle' => 'nullable|string|max:1000',
             'title_color' => $hex,
             'subtitle_color' => $hex,
@@ -218,7 +218,7 @@ class SlideController extends Controller
         ]);
 
         $data['kind'] = $data['kind'] ?? 'welcome';
-        $data['title'] = $data['title'] ?? ''; // album slides may have no text
+        $data['title'] = $data['title'] ?? ''; // the welcome title is optional
         if ($data['kind'] === 'album') {
             // a new album needs at least one picture / video. An existing one may be emptied (all files
             // ticked for removal): it is then skipped on the TV until files are added again.

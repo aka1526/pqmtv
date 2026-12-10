@@ -102,9 +102,19 @@ class WelcomeDisplayTest extends TestCase
     public function test_validation_rejects_bad_input(): void
     {
         $this->admin()->post('/admin/slides', $this->validPayload([
-            'title' => '', 'title_color' => 'red', 'bg_video_file' => UploadedFile::fake()->create('x.exe', 10),
+            'title' => str_repeat('x', 501), 'title_color' => 'red', 'bg_video_file' => UploadedFile::fake()->create('x.exe', 10),
         ]))->assertSessionHasErrors(['title', 'title_color', 'bg_video_file']);
         $this->assertSame(0, Slide::count());
+    }
+
+    public function test_welcome_title_is_optional(): void
+    {
+        $this->admin()->post('/admin/slides', $this->validPayload(['title' => '', 'subtitle' => 'คุณสมชาย']))
+            ->assertSessionHasNoErrors();
+        $slide = Slide::sole();
+        $this->assertSame('', $slide->title);
+        $this->assertSame('คุณสมชาย', $slide->label());
+        $this->assertSame('', $this->getJson('/api/display')->json('slides.0.title'));
     }
 
     public function test_hidden_and_out_of_schedule_slides_are_not_displayed(): void

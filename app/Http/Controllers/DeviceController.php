@@ -33,7 +33,7 @@ class DeviceController extends Controller
             'id' => $d->id,
             'online' => $d->isOnline(),
             'last_seen' => $d->last_seen_at?->diffForHumans(),
-            'showing' => $d->currentSlide ? ($d->currentSlide->name ?: \Illuminate\Support\Str::limit($d->currentSlide->title, 40)) : null,
+            'showing' => $d->currentSlide ? \Illuminate\Support\Str::limit($d->currentSlide->label(), 40) : null,
             'ip' => $d->ip,
             'storage' => $d->storageText(),
             'storage_low' => $d->storageLow(),

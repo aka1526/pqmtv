@@ -216,8 +216,8 @@
             <fieldset class="welcome-only">
                 <legend>ข้อความ</legend>
                 <div class="f">
-                    <label for="title">ข้อความต้อนรับ (หัวเรื่อง) *</label>
-                    <textarea id="title" name="title" rows="2" required>{{ $v('title') }}</textarea>
+                    <label for="title">ข้อความต้อนรับ (หัวเรื่อง) <span class="hint">(ไม่บังคับ)</span></label>
+                    <textarea id="title" name="title" rows="2">{{ $v('title') }}</textarea>
                 </div>
                 <div class="f">
                     <label for="subtitle">ข้อความรอง <span class="hint">(ไม่บังคับ — เช่น ชื่อแขก, ชื่องาน)</span></label>
@@ -787,7 +787,6 @@
         var album = val('kind') === 'album';
         Array.prototype.forEach.call(document.querySelectorAll('.welcome-only'), function (f) { f.style.display = album ? 'none' : ''; });
         Array.prototype.forEach.call(document.querySelectorAll('.album-only'), function (f) { f.style.display = album ? '' : 'none'; });
-        document.getElementById('title').required = !album;
         channelLabels();
     }
     // channel picker: the chosen number shows this slide's type, the others show what uses them

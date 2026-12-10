@@ -101,8 +101,10 @@
                 + (side ? 'width:' : 'height:') + num(s.image_size, 300) + 'px">';
         }
         html += '<div class="wd-text" style="text-align:' + esc(align) + ';font-family:' + esc(fontFamily(s.font)) + '">';
-        html += '<div class="wd-title" style="color:' + esc(s.title_color) + ';font-size:' + num(s.title_size, 120) + 'px">'
-            + multiline(s.title) + '</div>';
+        if (s.title) {
+            html += '<div class="wd-title" style="color:' + esc(s.title_color) + ';font-size:' + num(s.title_size, 120) + 'px">'
+                + multiline(s.title) + '</div>';
+        }
         if (s.subtitle) {
             html += '<div class="wd-subtitle" style="color:' + esc(s.subtitle_color) + ';font-size:'
                 + num(s.subtitle_size, 56) + 'px">' + multiline(s.subtitle) + '</div>';

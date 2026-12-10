@@ -278,8 +278,15 @@ class Slide extends Model
         if ($this->name) {
             return $this->name;
         }
-        if ($this->isAlbum() && trim((string) $this->title) === '') {
-            return 'อัลบั้ม '.count(((array) $this->zones)[self::ALBUM_ZONE]['items'] ?? []).' ไฟล์';
+        if (trim((string) $this->title) === '') {
+            if ($this->isAlbum()) {
+                return 'อัลบั้ม '.count(((array) $this->zones)[self::ALBUM_ZONE]['items'] ?? []).' ไฟล์';
+            }
+            if (trim((string) $this->subtitle) !== '') {
+                return \Illuminate\Support\Str::limit(str_replace("\n", ' ', (string) $this->subtitle), 60);
+            }
+
+            return '(ไม่มีหัวเรื่อง) #'.$this->id;
         }
 
         return \Illuminate\Support\Str::limit(str_replace("\n", ' ', (string) $this->title), 60);

@@ -66,6 +66,7 @@
 .wd-pos-left .wd-text, .wd-pos-right .wd-text { -webkit-flex: 1; flex: 1; min-width: 0; }
 .wd-title { font-weight: 600; line-height: 1.2; word-wrap: break-word; }
 .wd-subtitle { font-weight: 400; line-height: 1.35; margin-top: 30px; word-wrap: break-word; }
+.wd-subtitle:first-child { margin-top: 0; }
 .wd-shadow .wd-title, .wd-shadow .wd-subtitle { text-shadow: 0 4px 18px rgba(0,0,0,.55), 0 2px 4px rgba(0,0,0,.5); }
 
 /* entrance animations (re-triggered every time a slide becomes active) */

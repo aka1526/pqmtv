@@ -96,7 +96,7 @@
                         <div class="sub2"><span data-f="ip">{{ $d->ip }}</span>{{ $d->screen ? ' · '.$d->screen : '' }}</div>
                         <div class="sub2 {{ $d->storageLow() ? 'low' : '' }}" data-f="storage" title="พื้นที่เก็บข้อมูลของกล่อง (แอปรายงานมาทุก 5 วินาที)">{{ $d->storageText() ? '💾 '.$d->storageText() : '' }}</div>
                     </td>
-                    <td data-f="showing">{{ $d->currentSlide ? ($d->currentSlide->name ?: \Illuminate\Support\Str::limit($d->currentSlide->title, 40)) : '-' }}</td>
+                    <td data-f="showing">{{ $d->currentSlide ? \Illuminate\Support\Str::limit($d->currentSlide->label(), 40) : '-' }}</td>
                     <td class="plist">
                         @forelse ($playlists[$d->id] as $p)
                             <div class="{{ $p['on_air'] ? '' : 'later' }}" title="{{ $p['on_air'] ? 'กำลังวนแสดง' : 'รอตามตารางเวลา / หมดเวลาแล้ว' }}">
