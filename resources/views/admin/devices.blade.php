@@ -1,0 +1,133 @@
+@extends('layouts.admin')
+
+@section('title', 'อุปกรณ์')
+
+@push('head')
+<style>
+    .head { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+    .head > div { margin-right: auto; }
+    .head form { margin: 0; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    th { font-size: 13px; color: var(--muted); font-weight: 600; background: #f9fafb; }
+    tr:last-child td { border-bottom: 0; }
+    .dot { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; white-space: nowrap; }
+    .dot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #9ca3af; }
+    .dot.on { color: var(--ok); } .dot.on::before { background: #10b981; box-shadow: 0 0 0 3px #d1fae5; }
+    .dot.off { color: var(--muted); }
+    .name-form { display: flex; gap: 6px; margin: 0; flex-wrap: wrap; }
+    .name-form input { min-width: 160px; flex: 1; }
+    .name-form select { width: auto; flex: 1; min-width: 200px; }
+    .sub2 { color: var(--muted); font-size: 13px; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .actions form { margin: 0; }
+    .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+    .table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--line); }
+</style>
+@endpush
+
+@section('content')
+<div class="head">
+    <div>
+        <h1>อุปกรณ์ (ทีวี / หน้าจอ)</h1>
+        <p class="sub" style="margin:0">เครื่องที่เปิดแอป Welcome TV หรือหน้า /display จะขึ้นรายการเองอัตโนมัติ · สถานะอัปเดตทุก 5 วินาที</p>
+    </div>
+    @if ($devices->isNotEmpty())
+        <form method="POST" action="{{ route('devices.commandAll') }}">
+            @csrf <input type="hidden" name="command" value="identify">
+            <button class="btn" type="submit">🔎 แสดงชื่อบนทุกจอ</button>
+        </form>
+        <form method="POST" action="{{ route('devices.commandAll') }}">
+            @csrf <input type="hidden" name="command" value="reload">
+            <button class="btn" type="submit">🔄 โหลดใหม่ทุกเครื่อง</button>
+        </form>
+    @endif
+</div>
+
+@if ($devices->isEmpty())
+    <div class="card empty">
+        ยังไม่มีเครื่องเชื่อมต่อ<br>
+        เปิดแอป Welcome TV บนกล่องทีวี หรือเปิด <a href="{{ route('display') }}" target="_blank">/display</a> ในเบราว์เซอร์
+    </div>
+@else
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr><th>สถานะ</th><th>ชื่อเครื่อง</th><th>รุ่น / IP / จอ</th><th>กำลังแสดง</th><th>คำสั่ง</th></tr>
+            </thead>
+            <tbody>
+            @foreach ($devices as $d)
+                <tr data-id="{{ $d->id }}">
+                    <td>
+                        <span class="dot {{ $d->isOnline() ? 'on' : 'off' }}" data-f="dot">{{ $d->isOnline() ? 'ออนไลน์' : 'ออฟไลน์' }}</span>
+                        <div class="sub2" data-f="seen">{{ $d->last_seen_at?->diffForHumans() }}</div>
+                    </td>
+                    <td>
+                        <form class="name-form" method="POST" action="{{ route('devices.update', $d) }}">
+                            @csrf @method('PUT')
+                            <input type="text" name="name" value="{{ $d->name }}" placeholder="เช่น ทีวีล็อบบี้ ชั้น 1" maxlength="100">
+                            <select name="orientation" title="แนวจอ">
+                                <option value="">แนวจอ: ตามค่าเริ่มต้น ({{ \App\Models\Device::ORIENTATIONS[\App\Models\Setting::defaultOrientation()] }})</option>
+                                @foreach (\App\Models\Device::ORIENTATIONS as $ov => $ol)
+                                    <option value="{{ $ov }}" @selected($d->orientation === $ov)>{{ $ol }}</option>
+                                @endforeach
+                            </select>
+                            <button class="btn btn-sm" type="submit">บันทึก</button>
+                        </form>
+                    </td>
+                    <td>
+                        <div>{{ \Illuminate\Support\Str::limit($d->model, 50) ?: '-' }}</div>
+                        <div class="sub2"><span data-f="ip">{{ $d->ip }}</span>{{ $d->screen ? ' · '.$d->screen : '' }}</div>
+                    </td>
+                    <td data-f="showing">{{ $d->currentSlide ? ($d->currentSlide->name ?: \Illuminate\Support\Str::limit($d->currentSlide->title, 40)) : '-' }}</td>
+                    <td>
+                        <div class="actions">
+                            <form method="POST" action="{{ route('devices.command', $d) }}">
+                                @csrf <input type="hidden" name="command" value="identify">
+                                <button class="btn btn-sm" type="submit" title="แสดงชื่อเครื่องบนจอ 15 วินาที">🔎 ระบุจอ</button>
+                            </form>
+                            <form method="POST" action="{{ route('devices.command', $d) }}">
+                                @csrf <input type="hidden" name="command" value="reload">
+                                <button class="btn btn-sm" type="submit">🔄 โหลดใหม่</button>
+                            </form>
+                            <form method="POST" action="{{ route('devices.destroy', $d) }}" onsubmit="return confirm('ลบเครื่องนี้ออกจากรายการ?')">
+                                @csrf @method('DELETE')
+                                <button class="btn btn-sm btn-danger" type="submit">ลบ</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+@endif
+@endsection
+
+@push('scripts')
+<script>
+(function () {
+    var url = @json(route('devices.status'));
+    function refresh() {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.onload = function () {
+            if (xhr.status !== 200) return;
+            JSON.parse(xhr.responseText).forEach(function (d) {
+                var row = document.querySelector('tr[data-id="' + d.id + '"]');
+                if (!row) return;
+                var dot = row.querySelector('[data-f=dot]');
+                dot.className = 'dot ' + (d.online ? 'on' : 'off');
+                dot.textContent = d.online ? 'ออนไลน์' : 'ออฟไลน์';
+                row.querySelector('[data-f=seen]').textContent = d.last_seen || '';
+                row.querySelector('[data-f=showing]').textContent = d.showing || '-';
+                row.querySelector('[data-f=ip]').textContent = d.ip || '';
+            });
+        };
+        xhr.send();
+    }
+    setInterval(refresh, 5000);
+})();
+</script>
+@endpush

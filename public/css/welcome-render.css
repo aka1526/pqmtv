@@ -1,0 +1,82 @@
+/* Shared by the TV display page and the admin live preview.
+   Everything is laid out on a fixed-size "stage" (1920x1080 landscape / 1080x1920 portrait) that is
+   scaled (and, for a portrait-hung TV, rotated) to fit the screen, so a 65" 4K TV and a small
+   preview box show exactly the same composition. */
+
+.wd-viewport { position: relative; overflow: hidden; background: #000; }
+.wd-stage {
+    position: absolute; left: 0; top: 0; width: 1920px; height: 1080px;
+    -webkit-transform-origin: 50% 50%; transform-origin: 50% 50%; overflow: hidden;
+}
+.wd-slide {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden;
+    opacity: 0; -webkit-transition: opacity 1s ease; transition: opacity 1s ease;
+}
+.wd-slide.wd-active { opacity: 1; }
+.wd-zone { position: absolute; overflow: hidden; }
+.wd-bgimg, .wd-overlay { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+
+/* extra zones B / C */
+.wd-item {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0;
+    -webkit-transition: opacity .8s ease; transition: opacity .8s ease;
+}
+.wd-item.wd-on { opacity: 1; }
+.wd-web { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+.wd-zone-empty {
+    position: absolute; left: 0; top: 50%; right: 0; margin-top: -24px; text-align: center;
+    color: rgba(255,255,255,.55); font: 34px "Kanit", Tahoma, sans-serif;
+}
+.wd-narrow .wd-content { padding: 60px 50px; }
+.wd-bgimg { background-position: center center; background-repeat: no-repeat; }
+.wd-overlay { background: #000; }
+.wd-bgvideo { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: transparent; }
+
+.wd-content {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0; padding: 90px 120px;
+    box-sizing: border-box;
+    display: -webkit-box; display: -webkit-flex; display: flex;
+    -webkit-box-align: center; -webkit-align-items: center; align-items: center;
+}
+/* picture above / below / beside the text */
+.wd-pos-top    { -webkit-flex-direction: column; flex-direction: column; }
+.wd-pos-bottom { -webkit-flex-direction: column-reverse; flex-direction: column-reverse; }
+.wd-pos-left   { -webkit-flex-direction: row; flex-direction: row; }
+.wd-pos-right  { -webkit-flex-direction: row-reverse; flex-direction: row-reverse; }
+
+/* vertical placement */
+.wd-pos-top.wd-v-top, .wd-pos-bottom.wd-v-bottom { -webkit-justify-content: flex-start; justify-content: flex-start; }
+.wd-pos-top.wd-v-bottom, .wd-pos-bottom.wd-v-top { -webkit-justify-content: flex-end; justify-content: flex-end; }
+.wd-pos-top.wd-v-center, .wd-pos-bottom.wd-v-center { -webkit-justify-content: center; justify-content: center; }
+.wd-pos-left.wd-v-top, .wd-pos-right.wd-v-top { -webkit-align-items: flex-start; align-items: flex-start; }
+.wd-pos-left.wd-v-bottom, .wd-pos-right.wd-v-bottom { -webkit-align-items: flex-end; align-items: flex-end; }
+.wd-pos-left, .wd-pos-right { -webkit-justify-content: center; justify-content: center; }
+
+/* horizontal placement of the column for top/bottom layouts */
+.wd-pos-top.wd-h-left, .wd-pos-bottom.wd-h-left { -webkit-align-items: flex-start; align-items: flex-start; }
+.wd-pos-top.wd-h-right, .wd-pos-bottom.wd-h-right { -webkit-align-items: flex-end; align-items: flex-end; }
+
+.wd-img { display: block; max-width: 100%; -webkit-flex-shrink: 0; flex-shrink: 0; object-fit: contain; }
+.wd-pos-top .wd-img { margin-bottom: 50px; }
+.wd-pos-bottom .wd-img { margin-top: 50px; }
+.wd-pos-left .wd-img { margin-right: 80px; max-height: 900px; }
+.wd-pos-right .wd-img { margin-left: 80px; max-height: 900px; }
+
+.wd-text { max-width: 100%; }
+.wd-pos-left .wd-text, .wd-pos-right .wd-text { -webkit-flex: 1; flex: 1; min-width: 0; }
+.wd-title { font-weight: 600; line-height: 1.2; word-wrap: break-word; }
+.wd-subtitle { font-weight: 400; line-height: 1.35; margin-top: 30px; word-wrap: break-word; }
+.wd-shadow .wd-title, .wd-shadow .wd-subtitle { text-shadow: 0 4px 18px rgba(0,0,0,.55), 0 2px 4px rgba(0,0,0,.5); }
+
+/* entrance animations (re-triggered every time a slide becomes active) */
+@-webkit-keyframes wdFadeUp { from { opacity: 0; -webkit-transform: translateY(60px); } to { opacity: 1; -webkit-transform: none; } }
+@keyframes wdFadeUp { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: none; } }
+@-webkit-keyframes wdZoom { from { opacity: 0; -webkit-transform: scale(.7); } to { opacity: 1; -webkit-transform: none; } }
+@keyframes wdZoom { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+@-webkit-keyframes wdSlide { from { opacity: 0; -webkit-transform: translateX(-200px); } to { opacity: 1; -webkit-transform: none; } }
+@keyframes wdSlide { from { opacity: 0; transform: translateX(-200px); } to { opacity: 1; transform: none; } }
+
+.wd-active.wd-anim-fade-up .wd-img, .wd-active.wd-anim-fade-up .wd-text { -webkit-animation: wdFadeUp 1.2s ease both; animation: wdFadeUp 1.2s ease both; }
+.wd-active.wd-anim-zoom .wd-img, .wd-active.wd-anim-zoom .wd-text { -webkit-animation: wdZoom 1.2s ease both; animation: wdZoom 1.2s ease both; }
+.wd-active.wd-anim-slide .wd-img, .wd-active.wd-anim-slide .wd-text { -webkit-animation: wdSlide 1.2s ease both; animation: wdSlide 1.2s ease both; }
+.wd-active .wd-text { -webkit-animation-delay: .25s !important; animation-delay: .25s !important; }

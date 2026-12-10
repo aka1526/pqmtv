@@ -1,0 +1,714 @@
+@extends('layouts.admin')
+
+@php
+    $editing = $slide->exists;
+    $v = fn ($field) => old($field, $slide->{$field});
+    $useGradient = old('use_gradient', $slide->bg_color2 ? 1 : 0);
+    $dt = fn ($field) => old($field, $slide->{$field} ? $slide->{$field}->format('Y-m-d\\TH:i') : '');
+    $tm = fn ($field) => old($field, $slide->{$field} ? substr($slide->{$field}, 0, 5) : '');
+    $days = old('days', $slide->dayList());
+    $targetIds = array_map('intval', (array) old('device_ids', $slide->device_ids ?? []));
+    $target = old('target', $slide->device_ids ? 'selected' : 'all');
+    $layout = old('layout', $slide->layout ?: 'full');
+    $zonesData = array_values((array) $slide->zones);
+    $existingZoneItems = array_map(fn ($z) => array_map(fn ($i) => ['src' => '/'.$i['path'], 'kind' => $i['kind']], $z['items'] ?? []), $zonesData);
+    $zoneDefault = ['type' => 'media', 'url' => null, 'fit' => 'cover', 'bg' => '#000000', 'seconds' => 8, 'sound' => false, 'items' => []];
+@endphp
+
+@section('title', $editing ? 'แก้ไขข้อความต้อนรับ' : 'เพิ่มข้อความต้อนรับ')
+
+@push('head')
+<style>
+    .layout { display: grid; grid-template-columns: minmax(380px, 520px) 1fr; gap: 24px; align-items: start; }
+    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } .preview-col { order: -1; position: static !important; } }
+    fieldset { border: 0; margin: 0 0 16px; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+    legend { font: 600 16px "Kanit", sans-serif; padding: 0; float: left; width: 100%; margin-bottom: 12px; }
+    .f { margin-bottom: 14px; clear: both; }
+    .f:last-child { margin-bottom: 0; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; clear: both; }
+    .cols3 { grid-template-columns: 1fr 1fr 1fr; }
+    .color { display: flex; gap: 8px; align-items: center; }
+    .color input[type=color] { width: 46px; height: 38px; padding: 2px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; cursor: pointer; flex-shrink: 0; }
+    .color input[type=text] { font-family: monospace; text-transform: uppercase; }
+    .range { display: flex; gap: 10px; align-items: center; }
+    .range input[type=range] { flex: 1; }
+    .range input[type=number] { width: 84px; }
+    .check { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+    .check input { width: 18px; height: 18px; }
+    .seg { display: inline-flex; border: 1px solid #d1d5db; border-radius: 8px; overflow: hidden; }
+    .seg label { margin: 0; font-weight: 400; cursor: pointer; }
+    .seg input { display: none; }
+    input[type=datetime-local], input[type=time] { width: 100%; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; }
+    .seg span { display: block; padding: 6px 12px; border-left: 1px solid #d1d5db; }
+    .seg label:first-child span { border-left: 0; }
+    .seg input:checked + span { background: var(--brand); color: #fff; }
+    .upload { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 10px; display: flex; gap: 12px; align-items: center; }
+    .upload img { width: 96px; height: 54px; object-fit: cover; border-radius: 6px; background: #e5e7eb; flex-shrink: 0; }
+    .upload .side { flex: 1; min-width: 0; }
+    .upload input[type=file] { width: 100%; }
+    .swatches { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .swatches button { width: 26px; height: 26px; border-radius: 6px; border: 1px solid rgba(0,0,0,.15); cursor: pointer; padding: 0; }
+    .preview-col { position: sticky; top: 16px; }
+    .preview { aspect-ratio: 16 / 9; width: 100%; border-radius: var(--radius); box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+    .preview.portrait { aspect-ratio: 9 / 16; width: auto; height: min(72vh, 760px); margin: 0 auto; }
+    .layouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; clear: both; }
+    .layouts label { margin: 0; cursor: pointer; }
+    .layouts input { display: none; }
+    .layouts .card-l { display: block; border: 2px solid var(--line); border-radius: 8px; padding: 8px; text-align: center; font-size: 13px; font-weight: 400; background: #fff; }
+    .layouts input:checked + .card-l { border-color: var(--brand); background: #eef2ff; font-weight: 600; }
+    .lay-ico { display: block; position: relative; width: 64px; height: 36px; margin: 0 auto 6px; }
+    .lay-ico i { position: absolute; box-sizing: border-box; border: 2px solid #fff; border-radius: 3px; background: #94a3b8; }
+    .lay-ico i:first-child { background: var(--brand); }
+    .zone-ed { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 12px; margin-top: 12px; }
+    .zone-ed h3 { font: 600 15px "Kanit", sans-serif; margin: 0 0 10px; }
+    .items { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .items .it { width: 92px; font-size: 12px; text-align: center; }
+    .items .it img, .items .it .vid { width: 92px; height: 52px; object-fit: cover; border-radius: 6px; background: #1e293b; display: grid; place-items: center; color: #fff; font-size: 20px; }
+    .items .it label { font-weight: 400; display: flex; gap: 4px; align-items: center; justify-content: center; margin-top: 2px; }
+    .preview-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .preview-bar h2 { font: 600 16px "Kanit", sans-serif; margin: 0; }
+    .savebar { display: flex; gap: 10px; margin-top: 16px; }
+    .savebar .btn-primary { padding: 10px 22px; font-size: 16px; }
+</style>
+@endpush
+
+@section('content')
+<h1>{{ $editing ? 'แก้ไขข้อความต้อนรับ' : 'เพิ่มข้อความต้อนรับ' }}</h1>
+<p class="sub">ภาพตัวอย่างด้านขวาเหมือนบนจอทีวี 65 นิ้ว — สลับดูแนวนอน / แนวตั้งได้</p>
+
+<form id="slideForm" method="POST" enctype="multipart/form-data"
+      action="{{ $editing ? route('slides.update', $slide) : route('slides.store') }}">
+    @csrf
+    @if ($editing) @method('PUT') @endif
+
+    <div class="layout">
+        <div>
+            <fieldset>
+                <legend>รูปแบบจอ <span class="hint">(แบ่งจอ / แนวจอ)</span></legend>
+                <div class="layouts">
+                    @foreach (\App\Models\Slide::LAYOUTS as $lv => [$ll, $lc])
+                        <label><input type="radio" name="layout" value="{{ $lv }}" @checked($layout === $lv)><span class="card-l"><span class="lay-ico" data-layout="{{ $lv }}"></span>{{ $ll }}</span></label>
+                    @endforeach
+                </div>
+                <div class="hint" style="margin-top:6px">ช่องสีน้ำเงิน = ข้อความต้อนรับ (A) · ช่องสีเทา = B, C ใส่รูป/วิดีโอวนเล่น หรือเว็บไซต์ · จอแนวตั้งจะเรียงช่องจากบนลงล่าง</div>
+
+                @for ($zi = 0; $zi < 2; $zi++)
+                    @php $z = array_merge($zoneDefault, $zonesData[$zi] ?? []); $zt = old("zones.$zi.type", $z['type']); @endphp
+                    <div class="zone-ed" data-zone="{{ $zi }}">
+                        <h3>ช่อง {{ $zi === 0 ? 'B' : 'C' }}</h3>
+                        <div class="f">
+                            <div class="seg">
+                                <label><input type="radio" name="zones[{{ $zi }}][type]" value="media" @checked($zt === 'media')><span>🖼 รูป / วิดีโอ (วนเล่น)</span></label>
+                                <label><input type="radio" name="zones[{{ $zi }}][type]" value="web" @checked($zt === 'web')><span>🌐 เว็บไซต์ (URL)</span></label>
+                            </div>
+                        </div>
+                        <div class="z-web" style="{{ $zt === 'web' ? '' : 'display:none' }}">
+                            <div class="f">
+                                <input type="text" name="zones[{{ $zi }}][url]" value="{{ old("zones.$zi.url", $z['url']) }}" placeholder="https://...">
+                                <span class="hint">บางเว็บไม่อนุญาตให้ฝังในหน้าอื่น (จะขึ้นว่าง) — เหมาะกับ Google Slides/Calendar แบบ embed, หน้าเว็บของบริษัทเอง</span>
+                            </div>
+                        </div>
+                        <div class="z-media" style="{{ $zt === 'web' ? 'display:none' : '' }}">
+                            @if (! empty($z['items']))
+                                <div class="items">
+                                    @foreach ($z['items'] as $ii => $item)
+                                        <div class="it">
+                                            @if ($item['kind'] === 'video')
+                                                <div class="vid">🎬</div>
+                                            @else
+                                                <img src="/{{ $item['path'] }}" alt="">
+                                            @endif
+                                            <label><input type="checkbox" name="zones[{{ $zi }}][remove][]" value="{{ $ii }}" data-src="/{{ $item['path'] }}"> ลบ</label>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                            <div class="f">
+                                <label>เพิ่มรูป / วิดีโอ <span class="hint">(เลือกได้หลายไฟล์ · jpg png webp gif mp4)</span></label>
+                                <input type="file" name="zone_files[{{ $zi }}][]" multiple accept="image/*,video/mp4,video/webm,.mp4,.m4v,.webm" class="zone-files" data-zone="{{ $zi }}">
+                            </div>
+                            <div class="cols">
+                                <div class="f">
+                                    <label>รูปละ (วินาที)</label>
+                                    <input type="number" name="zones[{{ $zi }}][seconds]" min="2" max="3600" value="{{ old("zones.$zi.seconds", $z['seconds']) }}">
+                                </div>
+                                <div class="f">
+                                    <label>สีพื้นช่อง</label>
+                                    <div class="color"><input type="color" value="{{ $z['bg'] }}" oninput="this.nextElementSibling.value=this.value.toUpperCase()"><input type="text" name="zones[{{ $zi }}][bg]" value="{{ old("zones.$zi.bg", $z['bg']) }}" maxlength="7"></div>
+                                </div>
+                            </div>
+                            <div class="f" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+                                <div class="seg">
+                                    <label><input type="radio" name="zones[{{ $zi }}][fit]" value="cover" @checked(old("zones.$zi.fit", $z['fit']) === 'cover')><span>เต็มช่อง</span></label>
+                                    <label><input type="radio" name="zones[{{ $zi }}][fit]" value="contain" @checked(old("zones.$zi.fit", $z['fit']) === 'contain')><span>พอดีรูป</span></label>
+                                </div>
+                                <label class="check" style="font-weight:400"><input type="checkbox" name="zones[{{ $zi }}][sound]" value="1" @checked(old("zones.$zi.sound", $z['sound']))> เปิดเสียงวิดีโอ</label>
+                            </div>
+                        </div>
+                    </div>
+                @endfor
+
+                <div class="f" style="margin-top:14px">
+                    <label for="orientation">แสดงบนจอ</label>
+                    <select id="orientation" name="orientation">
+                        @foreach (['any' => 'ทุกแนว (แนวนอนและแนวตั้ง)', 'landscape' => 'เฉพาะจอแนวนอน', 'portrait' => 'เฉพาะจอแนวตั้ง'] as $ov => $ol)
+                            <option value="{{ $ov }}" @selected(old('orientation', $slide->orientation ?: 'any') === $ov)>{{ $ol }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend>ข้อความ</legend>
+                <div class="f">
+                    <label for="title">ข้อความต้อนรับ (หัวเรื่อง) *</label>
+                    <textarea id="title" name="title" rows="2" required>{{ $v('title') }}</textarea>
+                </div>
+                <div class="f">
+                    <label for="subtitle">ข้อความรอง <span class="hint">(ไม่บังคับ — เช่น ชื่อแขก, ชื่องาน)</span></label>
+                    <textarea id="subtitle" name="subtitle" rows="2">{{ $v('subtitle') }}</textarea>
+                </div>
+                <div class="cols">
+                    <div class="f">
+                        <label>สีหัวเรื่อง</label>
+                        <div class="color"><input type="color" data-sync="title_color" value="{{ $v('title_color') }}"><input type="text" id="title_color" name="title_color" value="{{ $v('title_color') }}" maxlength="7"></div>
+                    </div>
+                    <div class="f">
+                        <label>สีข้อความรอง</label>
+                        <div class="color"><input type="color" data-sync="subtitle_color" value="{{ $v('subtitle_color') }}"><input type="text" id="subtitle_color" name="subtitle_color" value="{{ $v('subtitle_color') }}" maxlength="7"></div>
+                    </div>
+                </div>
+                <div class="f">
+                    <label>ขนาดหัวเรื่อง <span class="hint">(px บนจอ 1920×1080)</span></label>
+                    <div class="range"><input type="range" min="20" max="400" data-sync="title_size" value="{{ $v('title_size') }}"><input type="number" id="title_size" name="title_size" min="20" max="400" value="{{ $v('title_size') }}"></div>
+                </div>
+                <div class="f">
+                    <label>ขนาดข้อความรอง</label>
+                    <div class="range"><input type="range" min="12" max="300" data-sync="subtitle_size" value="{{ $v('subtitle_size') }}"><input type="number" id="subtitle_size" name="subtitle_size" min="12" max="300" value="{{ $v('subtitle_size') }}"></div>
+                </div>
+                <div class="cols">
+                    <div class="f">
+                        <label for="font">ฟอนต์</label>
+                        <select id="font" name="font">
+                            @foreach (\App\Models\Slide::FONTS as $font)
+                                <option value="{{ $font }}" @selected($v('font') === $font) style="font-family:'{{ $font }}'">{{ $font === 'system' ? 'ฟอนต์ของเครื่อง' : $font }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="f">
+                        <label for="animation">เอฟเฟกต์ตอนแสดง</label>
+                        <select id="animation" name="animation">
+                            @foreach (['fade-up' => 'ลอยขึ้น', 'zoom' => 'ซูม', 'slide' => 'เลื่อนเข้า', 'none' => 'ไม่มี'] as $val => $label)
+                                <option value="{{ $val }}" @selected($v('animation') === $val)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <div class="f">
+                    <label>จัดตำแหน่งข้อความ</label>
+                    <div class="seg">
+                        @foreach (['left' => 'ชิดซ้าย', 'center' => 'กึ่งกลาง', 'right' => 'ชิดขวา'] as $val => $label)
+                            <label><input type="radio" name="text_align" value="{{ $val }}" @checked($v('text_align') === $val)><span>{{ $label }}</span></label>
+                        @endforeach
+                    </div>
+                    &nbsp;
+                    <div class="seg">
+                        @foreach (['top' => 'บน', 'center' => 'กลาง', 'bottom' => 'ล่าง'] as $val => $label)
+                            <label><input type="radio" name="v_align" value="{{ $val }}" @checked($v('v_align') === $val)><span>{{ $label }}</span></label>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="f">
+                    <input type="hidden" name="text_shadow" value="0">
+                    <label class="check"><input type="checkbox" name="text_shadow" value="1" @checked($v('text_shadow'))> เงาตัวอักษร (อ่านง่ายบนรูปพื้นหลัง)</label>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend>พื้นหลัง</legend>
+                <div class="cols">
+                    <div class="f">
+                        <label>สีพื้นหลัง</label>
+                        <div class="color"><input type="color" data-sync="bg_color" value="{{ $v('bg_color') }}"><input type="text" id="bg_color" name="bg_color" value="{{ $v('bg_color') }}" maxlength="7"></div>
+                    </div>
+                    <div class="f">
+                        <label class="check" style="margin-bottom:4px"><input type="hidden" name="use_gradient" value="0"><input type="checkbox" id="use_gradient" name="use_gradient" value="1" @checked($useGradient)> ไล่สีไปเป็น</label>
+                        <div class="color"><input type="color" data-sync="bg_color2" value="{{ $v('bg_color2') ?: '#7C3AED' }}"><input type="text" id="bg_color2" name="bg_color2" value="{{ $v('bg_color2') ?: '#7C3AED' }}" maxlength="7"></div>
+                    </div>
+                </div>
+                <div class="swatches" title="ชุดสีสำเร็จรูป">
+                    @foreach ([['#1E3A8A','#7C3AED'],['#7F1D1D','#F59E0B'],['#064E3B','#10B981'],['#0F172A','#334155'],['#831843','#F472B6'],['#78350F','#FBBF24'],['#FFFFFF','#E0F2FE']] as $p)
+                        <button type="button" data-c1="{{ $p[0] }}" data-c2="{{ $p[1] }}" style="background:linear-gradient(135deg,{{ $p[0] }},{{ $p[1] }})"></button>
+                    @endforeach
+                </div>
+                <div class="f" style="margin-top:14px">
+                    <label>รูปพื้นหลัง <span class="hint">(jpg/png/webp/gif ไม่เกิน 20MB · แนะนำ 3840×2160 สำหรับทีวี 4K)</span></label>
+                    <div class="upload">
+                        <img id="bg_thumb" src="{{ $slide->bg_image ? '/'.$slide->bg_image : 'data:,' }}" alt="" @if(!$slide->bg_image) style="visibility:hidden" @endif>
+                        <div class="side">
+                            <input type="file" id="bg_image_file" name="bg_image_file" accept="image/*">
+                            @if ($slide->bg_image)
+                                <label class="check" style="font-weight:400;margin-top:6px"><input type="checkbox" id="remove_bg_image" name="remove_bg_image" value="1"> ลบรูปพื้นหลัง</label>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+                <div class="f">
+                    <label>วิดีโอพื้นหลัง <span class="hint">(MP4 H.264 แนะนำ · ไม่เกิน 100MB · แสดงทับรูปพื้นหลัง)</span></label>
+                    <div class="upload">
+                        <div style="width:96px;text-align:center;font-size:30px;flex-shrink:0">🎬</div>
+                        <div class="side">
+                            @if ($slide->bg_video)
+                                <div class="hint" style="margin-bottom:4px">มีวิดีโออยู่แล้ว — เลือกไฟล์ใหม่เพื่อแทนที่</div>
+                            @endif
+                            <input type="file" id="bg_video_file" name="bg_video_file" accept="video/mp4,video/webm,.mp4,.m4v,.webm">
+                            @if ($slide->bg_video)
+                                <label class="check" style="font-weight:400;margin-top:6px"><input type="checkbox" id="remove_bg_video" name="remove_bg_video" value="1"> ลบวิดีโอ</label>
+                            @endif
+                        </div>
+                    </div>
+                    <div class="cols" style="margin-top:8px">
+                        <div>
+                            <input type="hidden" name="video_sound" value="0">
+                            <label class="check" style="font-weight:400"><input type="checkbox" name="video_sound" value="1" @checked($v('video_sound'))> เปิดเสียงวิดีโอ</label>
+                        </div>
+                        <div>
+                            <input type="hidden" name="wait_video" value="0">
+                            <label class="check" style="font-weight:400"><input type="checkbox" name="wait_video" value="1" @checked($v('wait_video'))> แสดงจนวิดีโอจบ</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="cols">
+                    <div class="f">
+                        <label>การวางรูป</label>
+                        <div class="seg">
+                            <label><input type="radio" name="bg_fit" value="cover" @checked($v('bg_fit') === 'cover')><span>เต็มจอ</span></label>
+                            <label><input type="radio" name="bg_fit" value="contain" @checked($v('bg_fit') === 'contain')><span>พอดีรูป</span></label>
+                        </div>
+                    </div>
+                    <div class="f">
+                        <label>ความมืดทับรูป</label>
+                        <div class="range"><input type="range" min="0" max="90" data-sync="bg_overlay" value="{{ $v('bg_overlay') }}"><input type="number" id="bg_overlay" name="bg_overlay" min="0" max="90" value="{{ $v('bg_overlay') }}"></div>
+                    </div>
+                </div>
+            </fieldset>
+
+            @php $musicMode = old('music_mode', $slide->music_mode ?: 'global'); @endphp
+            <fieldset>
+                <legend>🎵 เพลงขณะแสดงข้อความนี้ <span class="hint">(MP3)</span></legend>
+                <div class="f">
+                    <div class="seg">
+                        <label><input type="radio" name="music_mode" value="global" @checked($musicMode === 'global')><span>เพลงพื้นหลังรวม</span></label>
+                        <label><input type="radio" name="music_mode" value="own" @checked($musicMode === 'own')><span>เพลงของรายการนี้</span></label>
+                        <label><input type="radio" name="music_mode" value="off" @checked($musicMode === 'off')><span>ไม่มีเพลง</span></label>
+                    </div>
+                    <div class="hint" id="musicHint" style="margin-top:6px"></div>
+                </div>
+                <div id="ownMusic">
+                    @php
+                        $musicLib = \App\Support\MusicLibrary::all();
+                        $musicPick = old('music_library', $slide->music);
+                        $legacyMusic = $slide->music && ! collect($musicLib)->contains('path', $slide->music) && is_file(public_path($slide->music));
+                    @endphp
+                    <div class="f">
+                        <label for="music_library">เลือกเพลงจากคลัง <span class="hint">({{ count($musicLib) }} เพลง · จัดการคลังได้ที่หน้า "ตั้งค่าหน้าจอ")</span></label>
+                        <div class="upload">
+                            <div style="width:96px;text-align:center;font-size:30px;flex-shrink:0">🎵</div>
+                            <div class="side">
+                                <select id="music_library" name="music_library" style="margin-bottom:6px">
+                                    <option value="">— ยังไม่ได้เลือกเพลง —</option>
+                                    @if ($legacyMusic)
+                                        <option value="{{ $slide->music }}" data-url="/{{ $slide->music }}" selected>{{ $slide->music_name ?: basename($slide->music) }}</option>
+                                    @endif
+                                    @foreach ($musicLib as $song)
+                                        <option value="{{ $song['path'] }}" data-url="{{ $song['url'] }}" @selected($musicPick === $song['path'])>{{ $song['name'] }}</option>
+                                    @endforeach
+                                </select>
+                                <audio id="musicPlayer" controls preload="none" style="width:100%;margin-bottom:6px;display:none"></audio>
+                                <label for="music_file" style="font-weight:400;margin-bottom:2px">หรืออัปโหลดเพลงใหม่ <span class="hint">(mp3, m4a, aac, ogg, wav · ไม่เกิน 50MB · เก็บเข้าคลังให้ด้วย)</span></label>
+                                <input type="file" id="music_file" name="music_file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="f">
+                        <label>ระดับเสียง</label>
+                        <div class="range"><input type="range" min="0" max="100" data-sync="music_volume" value="{{ $v('music_volume') ?? 80 }}"><input type="number" id="music_volume" name="music_volume" min="0" max="100" value="{{ $v('music_volume') ?? 80 }}"></div>
+                    </div>
+                    <div class="f">
+                        <input type="hidden" name="wait_music" value="0">
+                        <label class="check" style="font-weight:400"><input type="checkbox" name="wait_music" value="1" @checked($v('wait_music'))> แสดงจนเพลงจบ <span class="hint">(แทน "แสดงนาน" เมื่อมีหลายรายการวนกัน)</span></label>
+                    </div>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend>รูปภาพประกอบ <span class="hint">(โลโก้ / รูปแขก)</span></legend>
+                <div class="f">
+                    <div class="upload">
+                        <img id="img_thumb" src="{{ $slide->image ? '/'.$slide->image : 'data:,' }}" alt="" style="object-fit:contain;@if(!$slide->image)visibility:hidden @endif">
+                        <div class="side">
+                            <input type="file" id="image_file" name="image_file" accept="image/*">
+                            @if ($slide->image)
+                                <label class="check" style="font-weight:400;margin-top:6px"><input type="checkbox" id="remove_image" name="remove_image" value="1"> ลบรูปนี้</label>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+                <div class="f">
+                    <label>ตำแหน่งรูป</label>
+                    <div class="seg">
+                        @foreach (['top' => 'เหนือข้อความ', 'bottom' => 'ใต้ข้อความ', 'left' => 'ซ้าย', 'right' => 'ขวา'] as $val => $label)
+                            <label><input type="radio" name="image_position" value="{{ $val }}" @checked($v('image_position') === $val)><span>{{ $label }}</span></label>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="f">
+                    <label>ขนาดรูป <span class="hint">(ความสูง px — หรือความกว้างเมื่ออยู่ซ้าย/ขวา)</span></label>
+                    <div class="range"><input type="range" min="40" max="1000" data-sync="image_size" value="{{ $v('image_size') }}"><input type="number" id="image_size" name="image_size" min="40" max="1000" value="{{ $v('image_size') }}"></div>
+                </div>
+            </fieldset>
+
+            <fieldset>
+                <legend>การแสดงบนจอ</legend>
+                <div class="f">
+                    <label for="name">ชื่อเรียกภายใน <span class="hint">(ไม่แสดงบนจอ)</span></label>
+                    <input type="text" id="name" name="name" value="{{ $v('name') }}" placeholder="เช่น ต้อนรับคณะดูงาน 12 ธ.ค.">
+                </div>
+                <div class="cols">
+                    <div class="f">
+                        <label for="duration">แสดงนาน (วินาที)</label>
+                        <input type="number" id="duration" name="duration" min="2" max="3600" value="{{ $v('duration') }}">
+                        <span class="hint">ใช้เมื่อมีหลายรายการวนกัน</span>
+                    </div>
+                    <div class="f">
+                        <label for="sort_order">ลำดับ</label>
+                        <input type="number" id="sort_order" name="sort_order" min="0" value="{{ $v('sort_order') }}">
+                        <span class="hint">น้อย = แสดงก่อน</span>
+                    </div>
+                </div>
+                <div class="f">
+                    <label>แสดงบนเครื่อง</label>
+                    <div class="seg" style="margin-bottom:8px">
+                        <label><input type="radio" name="target" value="all" @checked($target === 'all') onchange="document.getElementById('devPick').style.display='none'"><span>ทุกเครื่อง</span></label>
+                        <label><input type="radio" name="target" value="selected" @checked($target === 'selected') onchange="document.getElementById('devPick').style.display='block'"><span>เลือกเครื่อง</span></label>
+                    </div>
+                    <div id="devPick" style="display:{{ $target === 'selected' ? 'block' : 'none' }}">
+                        @forelse ($devices as $d)
+                            <label class="check" style="font-weight:400"><input type="checkbox" name="device_ids[]" value="{{ $d->id }}" @checked(in_array($d->id, $targetIds, true))> {{ $d->label() }} <span class="hint">{{ $d->isOnline() ? '● ออนไลน์' : 'ออฟไลน์' }}</span></label>
+                        @empty
+                            <div class="hint">ยังไม่มีเครื่อง — เปิดแอปบนทีวีก่อน เครื่องจะมาอยู่ที่หน้า "อุปกรณ์" เอง</div>
+                        @endforelse
+                    </div>
+                </div>
+                <div class="f">
+                    <input type="hidden" name="is_active" value="0">
+                    <label class="check"><input type="checkbox" name="is_active" value="1" @checked($v('is_active'))> แสดงบนจอทีวี</label>
+                </div>
+            </fieldset>
+            <fieldset>
+                <legend>ตารางเวลาแสดง <span class="hint">(เว้นว่าง = แสดงตลอด)</span></legend>
+                <div class="cols">
+                    <div class="f">
+                        <label for="start_at">เริ่มแสดง</label>
+                        <input type="datetime-local" id="start_at" name="start_at" value="{{ $dt('start_at') }}">
+                    </div>
+                    <div class="f">
+                        <label for="end_at">สิ้นสุด</label>
+                        <input type="datetime-local" id="end_at" name="end_at" value="{{ $dt('end_at') }}">
+                    </div>
+                </div>
+                <div class="f">
+                    <label>วันในสัปดาห์ <span class="hint">(ไม่เลือก = ทุกวัน)</span></label>
+                    <div class="seg">
+                        @foreach (\App\Models\Slide::DAY_NAMES as $num => $label)
+                            <label><input type="checkbox" name="days[]" value="{{ $num }}" @checked(in_array($num, array_map('intval', (array) $days), true))><span>{{ $label }}</span></label>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="cols">
+                    <div class="f">
+                        <label for="time_from">ช่วงเวลาทุกวัน ตั้งแต่</label>
+                        <input type="time" id="time_from" name="time_from" value="{{ $tm('time_from') }}">
+                    </div>
+                    <div class="f">
+                        <label for="time_to">ถึง</label>
+                        <input type="time" id="time_to" name="time_to" value="{{ $tm('time_to') }}">
+                        <span class="hint">ข้ามเที่ยงคืนได้ เช่น 22:00 – 02:00</span>
+                    </div>
+                </div>
+            </fieldset>
+        </div>
+
+        <div class="preview-col">
+            <div class="preview-bar">
+                <h2>ตัวอย่างบนจอ</h2>
+                <span style="display:flex;gap:6px">
+                    <span class="seg">
+                        <label><input type="radio" name="_pv" value="land" id="pvLand"><span>▭ แนวนอน</span></label>
+                        <label><input type="radio" name="_pv" value="port" id="pvPort"><span>▯ แนวตั้ง</span></label>
+                    </span>
+                    <button type="button" class="btn btn-sm" id="replay">▶ เล่นเอฟเฟกต์</button>
+                </span>
+            </div>
+            <div class="preview wd-viewport" id="preview"><div class="wd-stage" id="previewStage"></div></div>
+            <div class="savebar">
+                <button type="submit" class="btn btn-primary">💾 บันทึก</button>
+                <a class="btn" href="{{ route('slides.index') }}">ยกเลิก</a>
+            </div>
+        </div>
+    </div>
+</form>
+@endsection
+
+@push('scripts')
+<script>
+(function () {
+    var form = document.getElementById('slideForm');
+    var viewport = document.getElementById('preview');
+    var stage = document.getElementById('previewStage');
+    var existing = {
+        bg_image: @json($slide->bg_image ? '/'.$slide->bg_image : null),
+        image: @json($slide->image ? '/'.$slide->image : null),
+        bg_video: @json($slide->bg_video ? '/'.$slide->bg_video : null)
+    };
+    var local = { bg_image: null, image: null, bg_video: null };
+    var existingZones = @json($existingZoneItems);
+    var localZoneFiles = [[], []];
+    var portraitPreview = @json(($slide->orientation ?? 'any') === 'portrait');
+
+    // layout icons
+    var icons = document.querySelectorAll('.lay-ico');
+    for (var li = 0; li < icons.length; li++) {
+        var rects = WelcomeRender.LAYOUTS[icons[li].getAttribute('data-layout')] || [];
+        for (var ri = 0; ri < rects.length; ri++) {
+            var b = document.createElement('i');
+            b.style.left = rects[ri][0] + '%'; b.style.top = rects[ri][1] + '%';
+            b.style.width = rects[ri][2] + '%'; b.style.height = rects[ri][3] + '%';
+            icons[li].appendChild(b);
+        }
+    }
+
+    function zoneCount() { return (WelcomeRender.LAYOUTS[val('layout')] || [0]).length - 1; }
+
+    function zoneData(i) {
+        var removed = {}, rm = form.querySelectorAll('input[name="zones[' + i + '][remove][]"]');
+        for (var k = 0; k < rm.length; k++) if (rm[k].checked) removed[rm[k].value] = true;
+        var items = [];
+        var ex = existingZones[i] || [];
+        for (var e = 0; e < ex.length; e++) if (!removed[e]) items.push(ex[e]);
+        items = items.concat(localZoneFiles[i]);
+        var sound = form.querySelector('input[name="zones[' + i + '][sound]"]');
+        return {
+            type: val('zones[' + i + '][type]'), url: val('zones[' + i + '][url]'),
+            fit: val('zones[' + i + '][fit]'), bg: val('zones[' + i + '][bg]'),
+            seconds: val('zones[' + i + '][seconds]'), sound: !!(sound && sound.checked), items: items
+        };
+    }
+
+    function syncZoneEditors() {
+        var n = zoneCount();
+        var eds = document.querySelectorAll('.zone-ed');
+        for (var k = 0; k < eds.length; k++) {
+            eds[k].style.display = k < n ? 'block' : 'none';
+            var web = val('zones[' + k + '][type]') === 'web';
+            eds[k].querySelector('.z-web').style.display = web ? 'block' : 'none';
+            eds[k].querySelector('.z-media').style.display = web ? 'none' : 'block';
+        }
+    }
+
+    var zf = document.querySelectorAll('.zone-files');
+    for (var zi = 0; zi < zf.length; zi++) zf[zi].addEventListener('change', function () {
+        var i = parseInt(this.getAttribute('data-zone'), 10);
+        for (var k = 0; k < localZoneFiles[i].length; k++) URL.revokeObjectURL(localZoneFiles[i][k].src);
+        localZoneFiles[i] = [];
+        for (var f = 0; f < this.files.length; f++) {
+            localZoneFiles[i].push({ src: URL.createObjectURL(this.files[f]), kind: /^video\//.test(this.files[f].type) ? 'video' : 'image' });
+        }
+        render(true);
+    });
+
+    function val(name) {
+        var el = form.elements[name];
+        if (!el) return null;
+        if (el.length && !el.tagName) { // radio group
+            for (var i = 0; i < el.length; i++) if (el[i].checked) return el[i].value;
+            return null;
+        }
+        return el.value;
+    }
+    function checked(id) { var el = document.getElementById(id); return !!(el && el.checked); }
+    function lastCheckbox(name) {
+        var els = form.querySelectorAll('input[type=checkbox][name="' + name + '"]');
+        return els.length ? els[els.length - 1].checked : false;
+    }
+
+    function current() {
+        return {
+            title: val('title'), subtitle: val('subtitle'),
+            title_color: val('title_color'), subtitle_color: val('subtitle_color'),
+            title_size: val('title_size'), subtitle_size: val('subtitle_size'),
+            font: val('font'), text_align: val('text_align'), v_align: val('v_align'),
+            text_shadow: lastCheckbox('text_shadow'), animation: val('animation'),
+            bg_color: val('bg_color'), bg_color2: checked('use_gradient') ? val('bg_color2') : null,
+            bg_image: local.bg_image || (checked('remove_bg_image') ? null : existing.bg_image),
+            bg_fit: val('bg_fit'), bg_overlay: val('bg_overlay'),
+            bg_video: local.bg_video || (checked('remove_bg_video') ? null : existing.bg_video),
+            video_sound: lastCheckbox('video_sound'),
+            image: local.image || (checked('remove_image') ? null : existing.image),
+            image_position: val('image_position'), image_size: val('image_size'),
+            layout: val('layout'), zones: [zoneData(0), zoneData(1)]
+        };
+    }
+
+    var shown = null, shownVideo = null, shownZones = null;
+    function render(animate) {
+        syncZoneEditors();
+        var data = current();
+        viewport.className = 'preview wd-viewport' + (portraitPreview ? ' portrait' : '');
+        WelcomeRender.setStageSize(stage, portraitPreview);
+        var el = WelcomeRender.buildSlide(data, { portrait: portraitPreview });
+        if (!animate) el.className = el.className.replace(/wd-anim-\S+/, 'wd-anim-none');
+
+        // keep running zone players (B/C) when nothing about them changed
+        var zonesKey = JSON.stringify([data.layout, data.zones, portraitPreview]);
+        var keepZones = shown && shownZones === zonesKey;
+        if (keepZones) {
+            var oldExtras = shown.querySelectorAll('.wd-extra'), newExtras = el.querySelectorAll('.wd-extra');
+            for (var x = 0; x < newExtras.length && x < oldExtras.length; x++) newExtras[x].parentNode.replaceChild(oldExtras[x], newExtras[x]);
+        }
+
+        // keep the running preview video (avoid restarting it on every keystroke)
+        var keepVideo = shown && shownVideo === data.bg_video && shown.querySelector('.wd-bgvideo');
+        var newVideo = el.querySelector('.wd-bgvideo');
+        if (keepVideo && newVideo) {
+            keepVideo.style.objectFit = newVideo.style.objectFit;
+            keepVideo.muted = true;
+            newVideo.parentNode.replaceChild(keepVideo, newVideo);
+        }
+        if (shown) {
+            // stop whatever was not carried over to the new element
+            var oldVid = shown.querySelector('.wd-bgvideo');
+            if (oldVid && !(keepVideo && newVideo)) { oldVid.pause(); oldVid.removeAttribute('src'); }
+            if (!keepZones) WelcomeRender.stopMedia(shown);
+        }
+        stage.innerHTML = '';
+        stage.appendChild(el);
+        WelcomeRender.activate(el);
+        WelcomeRender.startMedia(el, data, { loop: true, mute: true, keepVideo: !!(keepVideo && newVideo) });
+        shown = el; shownVideo = data.bg_video; shownZones = zonesKey;
+        WelcomeRender.fitStage(viewport, stage);
+    }
+
+    var t;
+    function schedule() { clearTimeout(t); t = setTimeout(function () { render(false); }, 80); }
+
+    // colour pickers / sliders <-> text and number inputs
+    var syncs = form.querySelectorAll('[data-sync]');
+    for (var i = 0; i < syncs.length; i++) (function (src) {
+        var dst = document.getElementById(src.getAttribute('data-sync'));
+        src.addEventListener('input', function () { dst.value = src.value.toUpperCase ? (src.type === 'color' ? src.value.toUpperCase() : src.value) : src.value; schedule(); });
+        dst.addEventListener('input', function () {
+            if (src.type !== 'color' || /^#[0-9a-f]{6}$/i.test(dst.value)) src.value = dst.value;
+        });
+    })(syncs[i]);
+
+    // gradient presets
+    var sw = document.querySelectorAll('.swatches button');
+    for (var j = 0; j < sw.length; j++) sw[j].addEventListener('click', function () {
+        var c1 = this.getAttribute('data-c1'), c2 = this.getAttribute('data-c2');
+        document.getElementById('bg_color').value = c1;
+        document.getElementById('bg_color2').value = c2;
+        form.querySelector('[data-sync=bg_color]').value = c1;
+        form.querySelector('[data-sync=bg_color2]').value = c2;
+        document.getElementById('use_gradient').checked = true;
+        // light presets need dark text
+        if (c1 === '#FFFFFF') {
+            document.getElementById('title_color').value = '#1E3A8A';
+            form.querySelector('[data-sync=title_color]').value = '#1E3A8A';
+            document.getElementById('subtitle_color').value = '#334155';
+            form.querySelector('[data-sync=subtitle_color]').value = '#334155';
+        }
+        render(false);
+    });
+
+    // local image previews before upload
+    function watchFile(inputId, key, thumbId) {
+        document.getElementById(inputId).addEventListener('change', function () {
+            if (local[key]) URL.revokeObjectURL(local[key]);
+            local[key] = this.files && this.files[0] ? URL.createObjectURL(this.files[0]) : null;
+            var thumb = document.getElementById(thumbId);
+            thumb.src = local[key] || existing[key] || 'data:,';
+            thumb.style.visibility = (local[key] || existing[key]) ? 'visible' : 'hidden';
+            render(true);
+        });
+    }
+    watchFile('bg_image_file', 'bg_image', 'bg_thumb');
+    watchFile('image_file', 'image', 'img_thumb');
+    document.getElementById('bg_video_file').addEventListener('change', function () {
+        if (local.bg_video) URL.revokeObjectURL(local.bg_video);
+        local.bg_video = this.files && this.files[0] ? URL.createObjectURL(this.files[0]) : null;
+        render(true);
+    });
+
+    // ---- per-slide music ----
+    var musicPlayer = document.getElementById('musicPlayer'), localMusic = null;
+    var MUSIC_HINTS = {
+        global: 'เล่นเพลงพื้นหลังที่ตั้งไว้ในหน้า "ตั้งค่าหน้าจอ" (ถ้ามี)',
+        own: 'เพลงพื้นหลังรวมจะหยุดชั่วคราว แล้วเล่นเพลงนี้ตั้งแต่ต้นทุกครั้งที่ข้อความนี้ขึ้นจอ (วนซ้ำถ้าเพลงสั้นกว่าเวลาแสดง)',
+        off: 'จอเงียบขณะแสดงข้อความนี้ (เสียงวิดีโอยังเล่นได้ถ้าเปิดไว้)'
+    };
+    function musicModeChanged() {
+        var mode = (form.querySelector('input[name=music_mode]:checked') || {}).value || 'global';
+        document.getElementById('ownMusic').style.display = mode === 'own' ? '' : 'none';
+        document.getElementById('musicHint').textContent = MUSIC_HINTS[mode];
+        if (mode !== 'own') musicPlayer.pause();
+    }
+    Array.prototype.forEach.call(form.querySelectorAll('input[name=music_mode]'), function (r) {
+        r.addEventListener('change', musicModeChanged);
+    });
+    musicModeChanged();
+    var musicSelect = document.getElementById('music_library');
+    function musicPicked() {
+        var opt = musicSelect.options[musicSelect.selectedIndex];
+        var url = opt && opt.getAttribute('data-url');
+        musicPlayer.pause();
+        if (url) { musicPlayer.src = url; musicPlayer.style.display = ''; }
+        else { musicPlayer.removeAttribute('src'); musicPlayer.style.display = 'none'; }
+    }
+    musicSelect.addEventListener('change', function () {
+        var f = document.getElementById('music_file');
+        if (f.value) { f.value = ''; if (localMusic) { URL.revokeObjectURL(localMusic); localMusic = null; } }
+        musicPicked();
+    });
+    musicPicked();
+    document.getElementById('music_file').addEventListener('change', function () {
+        if (localMusic) URL.revokeObjectURL(localMusic);
+        localMusic = this.files && this.files[0] ? URL.createObjectURL(this.files[0]) : null;
+        if (localMusic) { musicSelect.value = ''; musicPlayer.src = localMusic; musicPlayer.style.display = ''; }
+        else musicPicked();
+    });
+    function musicVolumeChanged() {
+        musicPlayer.volume = Math.max(0, Math.min(100, +document.getElementById('music_volume').value || 0)) / 100;
+    }
+    form.addEventListener('input', function (e) {
+        var t = e.target;
+        if (t.id === 'music_volume' || t.getAttribute('data-sync') === 'music_volume') musicVolumeChanged();
+    });
+    musicVolumeChanged();
+
+    form.addEventListener('input', schedule);
+    form.addEventListener('change', schedule);
+    document.getElementById('replay').addEventListener('click', function () { render(true); });
+    var pvLand = document.getElementById('pvLand'), pvPort = document.getElementById('pvPort');
+    (portraitPreview ? pvPort : pvLand).checked = true;
+    pvLand.addEventListener('change', function () { portraitPreview = false; render(true); });
+    pvPort.addEventListener('change', function () { portraitPreview = true; render(true); });
+    document.getElementById('orientation').addEventListener('change', function () {
+        if (this.value === 'portrait') { portraitPreview = true; pvPort.checked = true; }
+        if (this.value === 'landscape') { portraitPreview = false; pvLand.checked = true; }
+    });
+    window.addEventListener('resize', function () { WelcomeRender.fitStage(viewport, stage); });
+    render(true);
+})();
+</script>
+@endpush

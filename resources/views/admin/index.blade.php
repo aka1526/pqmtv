@@ -1,0 +1,123 @@
+@extends('layouts.admin')
+
+@section('title', 'รายการข้อความต้อนรับ')
+
+@push('head')
+<style>
+    .head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 20px; }
+    .head > div { margin-right: auto; }
+    .tv-info { padding: 12px 16px; margin-bottom: 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .tv-info code { background: #eef2ff; color: var(--brand); padding: 2px 8px; border-radius: 6px; font-size: 15px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+    .slide-card { overflow: hidden; display: flex; flex-direction: column; }
+    .slide-card.off { opacity: .55; }
+    .thumb { aspect-ratio: 16 / 9; width: 100%; }
+    .meta { padding: 12px 14px 4px; }
+    .meta strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meta .row { color: var(--muted); font-size: 13px; display: flex; gap: 12px; flex-wrap: wrap; }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+    .badge.on { background: #d1fae5; color: var(--ok); }
+    .badge.off { background: #f3f4f6; color: var(--muted); }
+    .actions { padding: 10px 14px 14px; display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+    .actions form { margin: 0; }
+    .empty { padding: 60px 20px; text-align: center; color: var(--muted); }
+</style>
+@endpush
+
+@section('content')
+<div class="head">
+    <div>
+        <h1>ข้อความต้อนรับ</h1>
+        <p class="sub" style="margin:0">รายการที่ "กำลังแสดง" จะวนบนจอทีวีตามลำดับและตารางเวลา — แก้ไขแล้วจอจะอัปเดตเองภายใน 5 วินาที</p>
+    </div>
+    <a class="btn btn-primary" href="{{ route('slides.create') }}">+ เพิ่มข้อความต้อนรับ</a>
+</div>
+
+<div class="card tv-info">
+    <span>📺 ที่อยู่เซิร์ฟเวอร์สำหรับตั้งค่าในแอป Android TV:</span>
+    @php
+        $host = request()->getSchemeAndHttpHost();
+        if (in_array(request()->getHost(), ['127.0.0.1', 'localhost'], true)) {
+            $host = rtrim(config('app.url'), '/');   // the LAN address from .env APP_URL
+        }
+    @endphp
+    <code>{{ $host }}</code>
+    <span class="hint">· หน้าจอแสดงผล: <a href="{{ route('display') }}" target="_blank">{{ $host }}/display</a></span>
+</div>
+
+@if ($slides->isEmpty())
+    <div class="card empty">
+        ยังไม่มีข้อความต้อนรับ<br><br>
+        <a class="btn btn-primary" href="{{ route('slides.create') }}">+ สร้างรายการแรก</a>
+    </div>
+@else
+    <div class="grid">
+        @foreach ($slides as $slide)
+            <div class="card slide-card {{ $slide->is_active ? '' : 'off' }}">
+                <div class="thumb wd-viewport" data-orientation="{{ $slide->orientation }}" data-slide='@json($slide->toDisplayArray())'><div class="wd-stage"></div></div>
+                <div class="meta">
+                    <strong title="{{ $slide->title }}">{{ $slide->name ?: \Illuminate\Support\Str::limit(str_replace("\n", ' ', $slide->title), 60) }}</strong>
+                    <div class="row">
+                        @php $state = $slide->is_active ? $slide->scheduleState() : 'hidden'; @endphp
+                        <span class="badge {{ $state === 'on' ? 'on' : 'off' }}">{{ ['on' => '● กำลังแสดง', 'waiting' => 'รอเวลา', 'ended' => 'หมดเวลา', 'hidden' => 'ซ่อน'][$state] }}</span>
+                        <span>ลำดับ {{ $slide->sort_order }}</span>
+                        <span>{{ $slide->duration }} วินาที</span>
+                        @if ($slide->layout && $slide->layout !== 'full')<span>▦ {{ \App\Models\Slide::LAYOUTS[$slide->layout][0] ?? $slide->layout }}</span>@endif
+                        @if ($slide->orientation === 'portrait')<span>▯ แนวตั้ง</span>@elseif ($slide->orientation === 'landscape')<span>▭ แนวนอน</span>@endif
+                        @if ($slide->music_mode === 'own' && $slide->music)<span title="{{ $slide->music_name }}">🎵 เพลงเฉพาะ{{ $slide->wait_music ? ' (จนจบ)' : '' }}</span>@elseif ($slide->music_mode === 'off')<span>🔇 ไม่มีเพลง</span>@endif
+                        <span>แก้ไข {{ $slide->updated_at?->format('d/m/Y H:i') }}</span>
+                    </div>
+                    @if ($slide->device_ids)
+                        <div class="row" style="margin-top:2px">📺 {{ \App\Models\Device::describeTargets($slide->device_ids) }}</div>
+                    @endif
+                    @if ($sum = $slide->scheduleSummary())
+                        <div class="row" style="margin-top:2px">🗓 {{ $sum }}</div>
+                    @endif
+                </div>
+                <div class="actions">
+                    <a class="btn btn-sm" href="{{ route('slides.edit', $slide) }}">แก้ไข</a>
+                    <form method="POST" action="{{ route('slides.toggle', $slide) }}">
+                        @csrf
+                        <button class="btn btn-sm" type="submit">{{ $slide->is_active ? 'ซ่อน' : 'แสดง' }}</button>
+                    </form>
+                    <form method="POST" action="{{ route('slides.duplicate', $slide) }}">
+                        @csrf
+                        <button class="btn btn-sm" type="submit">คัดลอก</button>
+                    </form>
+                    <form method="POST" action="{{ route('slides.destroy', $slide) }}" onsubmit="return confirm('ลบรายการนี้และรูปที่อัปโหลดไว้?')">
+                        @csrf @method('DELETE')
+                        <button class="btn btn-sm btn-danger" type="submit">ลบ</button>
+                    </form>
+                </div>
+            </div>
+        @endforeach
+    </div>
+@endif
+@endsection
+
+@push('scripts')
+<script>
+    (function () {
+        var thumbs = document.querySelectorAll('.thumb');
+        function render() {
+            for (var i = 0; i < thumbs.length; i++) {
+                var vp = thumbs[i], stage = vp.querySelector('.wd-stage');
+                if (!stage.firstChild) {
+                    var data = JSON.parse(vp.getAttribute('data-slide'));
+                    var portrait = vp.getAttribute('data-orientation') === 'portrait';
+                    WelcomeRender.setStageSize(stage, portrait);
+                    var el = WelcomeRender.buildSlide(data, { portrait: portrait });
+                    var v = el.querySelector('.wd-bgvideo');
+                    if (v) { v.preload = 'metadata'; v.src = v.getAttribute('data-src') + '#t=0.5'; }
+                    el.className += ' wd-active';
+                    el.className = el.className.replace(/wd-anim-\S+/, 'wd-anim-none');
+                    stage.appendChild(el);
+                }
+                WelcomeRender.fitStage(vp, stage);
+            }
+        }
+        window.addEventListener('resize', render);
+        render();
+    })();
+</script>
+@endpush

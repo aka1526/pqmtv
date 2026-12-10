@@ -1,0 +1,453 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Device;
+use App\Models\Popup;
+use App\Models\Setting;
+use App\Models\Slide;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+class WelcomeDisplayTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private array $created = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['app.admin_password' => 'secret']);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->created as $path) {
+            @unlink(public_path($path));
+        }
+        parent::tearDown();
+    }
+
+    private function admin(): static
+    {
+        return $this->withSession(['admin_ok' => true]);
+    }
+
+    private function validPayload(array $overrides = []): array
+    {
+        return array_merge([
+            'title' => "ยินดีต้อนรับ\nคุณสมชาย",
+            'subtitle' => 'Welcome',
+            'title_color' => '#FFFFFF', 'subtitle_color' => '#FDE68A',
+            'title_size' => 120, 'subtitle_size' => 56, 'font' => 'Kanit',
+            'text_align' => 'center', 'v_align' => 'center', 'text_shadow' => 1, 'animation' => 'fade-up',
+            'bg_color' => '#1E3A8A', 'use_gradient' => 1, 'bg_color2' => '#7C3AED', 'bg_fit' => 'cover', 'bg_overlay' => 30,
+            'image_position' => 'top', 'image_size' => 320,
+            'duration' => 10, 'sort_order' => 1, 'is_active' => 1, 'wait_video' => 1,
+            'layout' => 'full', 'orientation' => 'any',
+        ], $overrides);
+    }
+
+    public function test_admin_pages_require_login(): void
+    {
+        $this->get('/admin')->assertRedirect('/login');
+        $this->post('/login', ['password' => 'wrong'])->assertSessionHasErrors('password');
+        $this->post('/login', ['password' => 'secret'])->assertRedirect('/admin');
+        $this->get('/admin')->assertOk();
+    }
+
+    public function test_display_page_is_public(): void
+    {
+        $this->get('/display')->assertOk()->assertSee('welcome-render.js', false);
+        $this->getJson('/api/display')->assertOk()->assertJsonStructure(['version', 'slides', 'music', 'screen']);
+    }
+
+    public function test_create_slide_with_images_and_video_shows_on_display(): void
+    {
+        $this->admin()->post('/admin/slides', $this->validPayload([
+            'bg_image_file' => UploadedFile::fake()->image('bg.jpg', 4000, 2250),
+            'image_file' => UploadedFile::fake()->image('logo.png', 400, 400),
+            'bg_video_file' => UploadedFile::fake()->create('clip.mp4', 500, 'video/mp4'),
+            'video_sound' => 1,
+        ]))->assertRedirect('/admin')->assertSessionHasNoErrors();
+
+        $slide = Slide::firstOrFail();
+        $this->created = [$slide->bg_image, $slide->image, $slide->bg_video];
+        $this->assertFileExists(public_path($slide->bg_image));
+        $this->assertFileExists(public_path($slide->bg_video));
+        // 4000px wide background is shrunk to the 3840px limit
+        $this->assertSame(3840, getimagesize(public_path($slide->bg_image))[0]);
+
+        $json = $this->getJson('/api/display')->assertOk()->json();
+        $this->assertCount(1, $json['slides']);
+        $s = $json['slides'][0];
+        $this->assertSame("ยินดีต้อนรับ\nคุณสมชาย", $s['title']);
+        $this->assertSame('#7C3AED', $s['bg_color2']);
+        $this->assertStringStartsWith('/uploads/slides/', $s['bg_image']);
+        $this->assertStringStartsWith('/uploads/slides/', $s['bg_video']);
+        $this->assertTrue($s['video_sound']);
+
+        // admin list + edit render
+        $this->admin()->get('/admin')->assertOk()->assertSee('กำลังแสดง');
+        $this->admin()->get("/admin/slides/{$slide->id}/edit")->assertOk();
+
+        // delete removes files
+        $this->admin()->delete("/admin/slides/{$slide->id}")->assertRedirect('/admin');
+        $this->assertFileDoesNotExist(public_path($this->created[0]));
+    }
+
+    public function test_validation_rejects_bad_input(): void
+    {
+        $this->admin()->post('/admin/slides', $this->validPayload([
+            'title' => '', 'title_color' => 'red', 'bg_video_file' => UploadedFile::fake()->create('x.exe', 10),
+        ]))->assertSessionHasErrors(['title', 'title_color', 'bg_video_file']);
+        $this->assertSame(0, Slide::count());
+    }
+
+    public function test_hidden_and_out_of_schedule_slides_are_not_displayed(): void
+    {
+        Carbon::setTestNow('2026-12-10 10:00:00'); // Thursday (ISO 4)
+        $base = $this->validPayload();
+        $make = fn (array $o) => Slide::create(array_merge($base, ['bg_color2' => null], $o));
+
+        $make(['title' => 'always']);
+        $make(['title' => 'hidden', 'is_active' => false]);
+        $make(['title' => 'ended', 'end_at' => '2026-12-09 23:00:00']);
+        $make(['title' => 'future', 'start_at' => '2026-12-11 08:00:00']);
+        $make(['title' => 'weekend', 'days' => '6,7']);
+        $make(['title' => 'thursday', 'days' => '4']);
+        $make(['title' => 'morning', 'time_from' => '08:00:00', 'time_to' => '11:00:59']);
+        $make(['title' => 'evening', 'time_from' => '18:00:00', 'time_to' => '22:00:59']);
+        $make(['title' => 'overnight', 'time_from' => '22:00:00', 'time_to' => '02:00:59']);
+
+        $titles = collect($this->getJson('/api/display')->json('slides'))->pluck('title')->all();
+        $this->assertSame(['always', 'thursday', 'morning'], $titles);
+
+        Carbon::setTestNow('2026-12-10 23:30:00');
+        $titles = collect($this->getJson('/api/display')->json('slides'))->pluck('title')->all();
+        $this->assertSame(['always', 'thursday', 'overnight'], $titles);
+        Carbon::setTestNow();
+    }
+
+    public function test_schedule_form_fields_are_saved(): void
+    {
+        $this->admin()->post('/admin/slides', $this->validPayload([
+            'start_at' => '2026-12-12T09:00', 'end_at' => '2026-12-12T17:00',
+            'days' => [1, 5], 'time_from' => '09:00', 'time_to' => '17:00',
+        ]))->assertSessionHasNoErrors();
+
+        $slide = Slide::firstOrFail();
+        $this->assertSame('1,5', $slide->days);
+        $this->assertSame('17:00:59', $slide->time_to);
+        $this->assertSame('2026-12-12 09:00', $slide->start_at->format('Y-m-d H:i'));
+
+        $this->admin()->post('/admin/slides', $this->validPayload([
+            'start_at' => '2026-12-12T09:00', 'end_at' => '2026-12-11T09:00',
+        ]))->assertSessionHasErrors('end_at');
+    }
+
+    public function test_settings_music_ticker_and_clock(): void
+    {
+        $this->admin()->put('/admin/settings', [
+            'music_files' => [
+                UploadedFile::fake()->create('zz test song.mp3', 300, 'audio/mpeg'),
+                UploadedFile::fake()->create('zz test เพลงสอง.mp3', 300, 'audio/mpeg'),
+            ],
+            'music_volume' => 40, 'music_enabled' => 1, 'music_shuffle' => 1,
+            'ticker_enabled' => 1, 'ticker_text' => "ข่าว 1\n\nข่าว 2\nข่าว 3\nข่าว 4",
+            'ticker_color' => '#FFFFFF', 'ticker_bg' => '#B91C1C', 'ticker_speed' => 'fast', 'ticker_position' => 'top',
+            'clock_enabled' => 1, 'clock_show_date' => 1,
+            'orientation' => 'landscape', 'standby_mode' => 'coming_soon', 'standby_title' => 'Coming Soon',
+            'standby_subtitle' => 'เร็ว ๆ นี้', 'standby_title_color' => '#FFFFFF', 'standby_bg_color' => '#0F172A',
+            'standby_show_clock' => 1, 'standby_show_next' => 1,
+        ])->assertRedirect('/admin/settings')->assertSessionHasNoErrors();
+        $this->created = array_merge($this->created, Setting::musicPlaylist());
+        $this->assertSame(['uploads/music/zz test song.mp3', 'uploads/music/zz test เพลงสอง.mp3'], Setting::musicPlaylist());
+
+        $json = $this->getJson('/api/display')->json();
+        $this->assertTrue($json['music']['enabled']);
+        $this->assertTrue($json['music']['shuffle']);
+        $this->assertSame(40, $json['music']['volume']);
+        $this->assertSame('/uploads/music/zz%20test%20song.mp3', $json['music']['tracks'][0]['url']);
+        $this->assertSame('zz test เพลงสอง', $json['music']['tracks'][1]['name']);
+        $this->assertSame(['ข่าว 1', 'ข่าว 2', 'ข่าว 3'], $json['screen']['ticker']['messages']);
+        $this->assertSame(260, $json['screen']['ticker']['speed']);
+        $this->assertTrue($json['screen']['clock']['enabled']);
+
+        $this->admin()->get('/admin/settings')->assertOk()->assertSee('zz test song')->assertSee('คลังเพลง');
+
+        // re-order, untick one, delete the other's file; a file copied into the folder shows up in the library
+        $dropped = public_path('uploads/music/zz test dropped.mp3');
+        file_put_contents($dropped, 'x');
+        $this->created[] = 'uploads/music/zz test dropped.mp3';
+        $base = ['music_volume' => 40, 'ticker_color' => '#FFFFFF', 'ticker_bg' => '#B91C1C', 'ticker_speed' => 'fast',
+            'ticker_position' => 'top', 'orientation' => 'landscape', 'standby_mode' => 'coming_soon',
+            'standby_title_color' => '#FFFFFF', 'standby_bg_color' => '#0F172A'];
+        $this->admin()->put('/admin/settings', $base + [
+            'music_playlist' => ['uploads/music/zz test dropped.mp3', 'uploads/music/zz test song.mp3', '../../.env'],
+            'music_delete' => ['uploads/music/zz test เพลงสอง.mp3', '../.env'],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(['uploads/music/zz test dropped.mp3', 'uploads/music/zz test song.mp3'], Setting::musicPlaylist());
+        $this->assertFileDoesNotExist(public_path('uploads/music/zz test เพลงสอง.mp3'));
+        $this->assertFileExists(base_path('.env'));
+    }
+
+    public function test_toggle_and_duplicate(): void
+    {
+        $slide = Slide::create(array_merge($this->validPayload(), ['bg_color2' => null]));
+        $this->admin()->post("/admin/slides/{$slide->id}/toggle")->assertRedirect();
+        $this->assertFalse($slide->fresh()->is_active);
+        $this->admin()->post("/admin/slides/{$slide->id}/duplicate")->assertRedirect();
+        $this->assertSame(2, Slide::count());
+    }
+
+    public function test_device_registers_on_poll_and_receives_one_shot_command(): void
+    {
+        $this->getJson('/api/display?device=tv-abc123&model=Xiaomi%20MiBox&screen=3840x2160&showing=')->assertOk();
+        $device = Device::where('uid', 'tv-abc123')->firstOrFail();
+        $this->assertSame('Xiaomi MiBox', $device->model);
+        $this->assertSame('3840x2160', $device->screen);
+        $this->assertTrue($device->isOnline());
+
+        // anonymous / malformed ids are not registered
+        $this->getJson('/api/display?device=<bad>')->assertOk();
+        $this->assertSame(1, Device::count());
+
+        $this->admin()->put("/admin/devices/{$device->id}", ['name' => 'ทีวีล็อบบี้'])->assertRedirect();
+        $this->admin()->post("/admin/devices/{$device->id}/command", ['command' => 'identify'])->assertRedirect();
+
+        $cmd = $this->getJson('/api/display?device=tv-abc123')->json('command');
+        $this->assertSame(['name' => 'identify', 'label' => 'ทีวีล็อบบี้', 'ip' => '127.0.0.1'], $cmd);
+        $this->assertNull($this->getJson('/api/display?device=tv-abc123')->json('command'));
+
+        $this->admin()->get('/admin/devices')->assertOk()->assertSee('ทีวีล็อบบี้');
+        $this->admin()->getJson('/admin/devices/status')->assertOk()->assertJsonPath('0.online', true);
+    }
+
+    public function test_slides_can_target_specific_devices(): void
+    {
+        $lobby = Device::create(['uid' => 'tv-lobby', 'name' => 'lobby']);
+        Device::create(['uid' => 'tv-hall', 'name' => 'hall']);
+
+        $this->admin()->post('/admin/slides', $this->validPayload(['title' => 'lobby only', 'target' => 'selected', 'device_ids' => [$lobby->id]]))
+            ->assertSessionHasNoErrors();
+        $this->admin()->post('/admin/slides', $this->validPayload(['title' => 'everyone', 'target' => 'all']))
+            ->assertSessionHasNoErrors();
+        $this->admin()->post('/admin/slides', $this->validPayload(['title' => 'bad', 'target' => 'selected']))
+            ->assertSessionHasErrors('device_ids');
+
+        $titles = fn ($uid) => collect($this->getJson('/api/display?device='.$uid)->json('slides'))->pluck('title')->all();
+        $this->assertSame(['lobby only', 'everyone'], $titles('tv-lobby'));
+        $this->assertSame(['everyone'], $titles('tv-hall'));
+        $this->assertSame(['everyone'], collect($this->getJson('/api/display')->json('slides'))->pluck('title')->all());
+    }
+
+    public function test_popup_send_now_schedule_target_and_stop(): void
+    {
+        Carbon::setTestNow('2026-12-10 10:00:00');
+        $lobby = Device::create(['uid' => 'tv-lobby']);
+        Device::create(['uid' => 'tv-hall']);
+
+        $base = ['style' => 'center', 'text_color' => '#FFFFFF', 'bg_color' => '#B91C1C', 'font_size' => 90, 'chime' => 1];
+
+        // now, 5 minutes, everyone
+        $this->admin()->post('/admin/popups', $base + ['message' => "ยินดีต้อนรับ\nคุณสมชาย", 'start_mode' => 'now', 'duration' => 5, 'target' => 'all'])
+            ->assertSessionHasNoErrors();
+        // later, lobby only, until stopped, image only
+        $this->admin()->post('/admin/popups', $base + [
+            'image_file' => UploadedFile::fake()->image('p.png', 200, 200),
+            'start_mode' => 'later', 'starts_at' => '2026-12-10T11:00', 'duration' => 0,
+            'target' => 'selected', 'device_ids' => [$lobby->id],
+        ])->assertSessionHasNoErrors();
+        $this->created[] = Popup::whereNotNull('image')->value('image');
+        // neither text nor image
+        $this->admin()->post('/admin/popups', $base + ['start_mode' => 'now', 'duration' => 5, 'target' => 'all'])
+            ->assertSessionHasErrors('message');
+
+        $pop = fn ($uid) => $this->getJson('/api/display?device='.$uid)->json('popups');
+        $now = $pop('tv-hall');
+        $this->assertCount(1, $now);
+        $this->assertSame(300000, $now[0]['remaining_ms']);
+
+        Carbon::setTestNow('2026-12-10 11:01:00');   // first expired, second started
+        $this->assertCount(1, $pop('tv-lobby'));
+        $this->assertNull($pop('tv-lobby')[0]['remaining_ms']);
+        $this->assertCount(0, $pop('tv-hall'));
+
+        $this->admin()->get('/admin/popups')->assertOk()->assertSee('คุณสมชาย');
+        $this->admin()->post('/admin/popups/stop-all')->assertRedirect();
+        $this->assertCount(0, $pop('tv-lobby'));
+
+        $first = Popup::orderBy('id')->first();
+        $this->admin()->post("/admin/popups/{$first->id}/resend")->assertRedirect();
+        $this->assertCount(1, $pop('tv-hall'));
+        Carbon::setTestNow();
+    }
+
+    public function test_split_screen_zones_upload_remove_and_display(): void
+    {
+        $this->admin()->post('/admin/slides', $this->validPayload([
+            'layout' => 'main-two',
+            'zones' => [
+                ['type' => 'media', 'fit' => 'contain', 'bg' => '#111111', 'seconds' => 6, 'sound' => 1],
+                ['type' => 'web', 'url' => 'https://example.com/board'],
+            ],
+            'zone_files' => [[
+                UploadedFile::fake()->image('a.jpg', 3000, 1000),
+                UploadedFile::fake()->create('b.mp4', 200, 'video/mp4'),
+            ]],
+        ]))->assertSessionHasNoErrors();
+
+        $slide = Slide::firstOrFail();
+        $this->created = $slide->zoneFiles();
+        $this->assertCount(2, $slide->zones[0]['items']);
+        $this->assertSame(['image', 'video'], array_column($slide->zones[0]['items'], 'kind'));
+        $this->assertSame(1920, getimagesize(public_path($slide->zones[0]['items'][0]['path']))[0]);
+
+        $s = $this->getJson('/api/display')->json('slides.0');
+        $this->assertSame('main-two', $s['layout']);
+        $this->assertCount(2, $s['zones']);
+        $this->assertSame('contain', $s['zones'][0]['fit']);
+        $this->assertTrue($s['zones'][0]['sound']);
+        $this->assertStringStartsWith('/uploads/slides/', $s['zones'][0]['items'][1]['src']);
+        $this->assertSame('web', $s['zones'][1]['type']);
+        $this->assertSame('https://example.com/board', $s['zones'][1]['url']);
+
+        // remove the image, keep the video; switching to a 1-zone layout sends only zone B
+        $first = $slide->zones[0]['items'][0]['path'];
+        $this->admin()->put("/admin/slides/{$slide->id}", $this->validPayload([
+            'layout' => 'main-side',
+            'zones' => [['type' => 'media', 'remove' => [0], 'seconds' => 6], ['type' => 'web', 'url' => 'https://example.com/board']],
+        ]))->assertSessionHasNoErrors();
+        $this->assertFileDoesNotExist(public_path($first));
+        $slide->refresh();
+        $this->assertCount(1, $slide->zones[0]['items']);
+        $this->assertCount(1, $this->getJson('/api/display')->json('slides.0.zones'));
+
+        // bad URL
+        $this->admin()->put("/admin/slides/{$slide->id}", $this->validPayload([
+            'layout' => 'half', 'zones' => [['type' => 'web', 'url' => 'javascript:alert(1)']],
+        ]))->assertSessionHasErrors('zones.0.url');
+
+        // duplicate copies zone files, delete removes them
+        $this->admin()->post("/admin/slides/{$slide->id}/duplicate");
+        $copy = Slide::latest('id')->first();
+        $this->created = array_merge($this->created, $copy->zoneFiles());
+        $this->assertNotSame($slide->zoneFiles(), $copy->zoneFiles());
+        $this->assertFileExists(public_path($copy->zoneFiles()[0]));
+        $kept = $slide->zoneFiles()[0];
+        $this->admin()->delete("/admin/slides/{$slide->id}");
+        $this->assertFileDoesNotExist(public_path($kept));
+    }
+
+    public function test_orientation_default_device_override_and_slide_filter(): void
+    {
+        Setting::put('orientation', 'landscape');
+        $base = array_merge($this->validPayload(), ['bg_color2' => null]);
+        Slide::create(array_merge($base, ['title' => 'any', 'orientation' => 'any']));
+        Slide::create(array_merge($base, ['title' => 'land', 'orientation' => 'landscape']));
+        Slide::create(array_merge($base, ['title' => 'port', 'orientation' => 'portrait']));
+
+        $titles = fn ($q) => collect($this->getJson('/api/display'.$q)->json('slides'))->pluck('title')->all();
+
+        $this->assertSame('landscape', $this->getJson('/api/display?device=tv-1')->json('orientation'));
+        $this->assertSame(['any', 'land'], $titles('?device=tv-1'));
+
+        $dev = Device::where('uid', 'tv-1')->first();
+        $this->admin()->put("/admin/devices/{$dev->id}", ['name' => 'Lobby', 'orientation' => 'portrait-ccw'])->assertRedirect();
+        $this->assertSame('portrait-ccw', $this->getJson('/api/display?device=tv-1')->json('orientation'));
+        $this->assertSame(['any', 'port'], $titles('?device=tv-1'));
+
+        // preview override for a plain browser + global default
+        $this->assertSame(['any', 'port'], $titles('?orient=portrait'));
+        Setting::put('orientation', 'portrait');
+        $this->assertSame('portrait', $this->getJson('/api/display')->json('orientation'));
+    }
+
+    public function test_coming_soon_shows_next_scheduled_slide(): void
+    {
+        Carbon::setTestNow('2026-12-10 20:00:00'); // Thursday evening
+        $base = array_merge($this->validPayload(), ['bg_color2' => null]);
+        Slide::create(array_merge($base, ['name' => 'office hours', 'time_from' => '08:00:00', 'time_to' => '17:00:59']));
+        Slide::create(array_merge($base, ['name' => 'saturday event', 'days' => '6']));
+        Slide::create(array_merge($base, ['name' => 'old', 'end_at' => '2026-12-01 00:00:00']));
+
+        $json = $this->getJson('/api/display')->json();
+        $this->assertSame([], $json['slides']);
+        $this->assertSame('coming_soon', $json['standby']['mode']);
+        $this->assertSame('office hours', $json['standby']['next']['name']);
+        $this->assertSame('พรุ่งนี้ 08:00 น.', $json['standby']['next']['label']);
+
+        // Friday 18:00: office hours over, Saturday event starts at midnight
+        Carbon::setTestNow('2026-12-11 18:00:00');
+        $next = $this->getJson('/api/display')->json('standby.next');
+        $this->assertSame('saturday event', $next['name']);
+        $this->assertSame('พรุ่งนี้ 00:00 น.', $next['label']);
+
+        // something on air → no "next"
+        Carbon::setTestNow('2026-12-11 09:00:00');
+        $this->assertNull($this->getJson('/api/display')->json('standby.next'));
+
+        // far-future start date
+        Carbon::setTestNow('2026-12-11 18:00:00');
+        Slide::query()->delete();
+        Slide::create(array_merge($base, ['name' => 'new year', 'start_at' => '2027-01-01 09:00:00']));
+        $this->assertSame('ศ. 1 ม.ค. 09:00 น.', $this->getJson('/api/display')->json('standby.next.label'));
+        Carbon::setTestNow();
+    }
+
+    public function test_slide_music_own_off_and_fallback(): void
+    {
+        // upload from the slide form -> stored in the music library
+        $this->admin()->post('/admin/slides', $this->validPayload([
+            'music_mode' => 'own', 'music_volume' => 55, 'wait_music' => 1,
+            'music_file' => UploadedFile::fake()->create('zz test march.mp3', 300, 'audio/mpeg'),
+        ]))->assertSessionHasNoErrors();
+
+        $slide = Slide::firstOrFail();
+        $this->created[] = $slide->music;
+        $this->assertSame('uploads/music/zz test march.mp3', $slide->music);
+        $this->assertSame('zz test march', $slide->music_name);
+
+        $m = $this->getJson('/api/display')->json('slides.0.music');
+        $this->assertSame(['mode' => 'own', 'url' => '/uploads/music/zz%20test%20march.mp3', 'volume' => 55, 'wait' => true], $m);
+
+        // wrong file type / song not in the library
+        $this->admin()->put("/admin/slides/{$slide->id}", $this->validPayload([
+            'music_mode' => 'own', 'music_file' => UploadedFile::fake()->create('x.exe', 10),
+        ]))->assertSessionHasErrors('music_file');
+        $this->admin()->put("/admin/slides/{$slide->id}", $this->validPayload([
+            'music_mode' => 'own', 'music_library' => '../../.env',
+        ]))->assertSessionHasErrors('music_library');
+
+        // pick another library song from the list
+        $other = 'uploads/music/zz test other.mp3';
+        file_put_contents(public_path($other), 'x');
+        $this->created[] = $other;
+        $this->admin()->put("/admin/slides/{$slide->id}", $this->validPayload([
+            'music_mode' => 'own', 'music_library' => $other,
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame($other, $slide->fresh()->music);
+        $this->assertFileExists(public_path('uploads/music/zz test march.mp3')); // library songs are never deleted by slides
+
+        // "off" silences the slide
+        $this->admin()->put("/admin/slides/{$slide->id}", $this->validPayload(['music_mode' => 'off', 'music_library' => $other]))->assertSessionHasNoErrors();
+        $this->assertSame(['mode' => 'off', 'url' => null, 'volume' => 80, 'wait' => false], $this->getJson('/api/display')->json('slides.0.music'));
+
+        // duplicate shares the library song; deleting a slide keeps it
+        $this->admin()->post("/admin/slides/{$slide->id}/duplicate");
+        $copy = Slide::latest('id')->first();
+        $this->assertSame($other, $copy->music);
+        $this->admin()->get("/admin/slides/{$copy->id}/edit")->assertOk()->assertSee('เลือกเพลงจากคลัง')->assertSee('zz test other');
+        $this->admin()->delete("/admin/slides/{$copy->id}");
+        $this->assertFileExists(public_path($other));
+
+        // no song picked (or the file vanished) -> falls back to the shared background music
+        $this->admin()->put("/admin/slides/{$slide->id}", $this->validPayload(['music_mode' => 'own', 'music_library' => '']))->assertSessionHasNoErrors();
+        $this->assertNull($slide->fresh()->music);
+        $this->assertSame('global', $slide->fresh()->displayMusic()['mode']);
+    }
+}
