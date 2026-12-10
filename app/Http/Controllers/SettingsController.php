@@ -43,7 +43,7 @@ class SettingsController extends Controller
             'standby_subtitle' => 'nullable|string|max:200',
             'standby_title_color' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'standby_bg_color' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
-            'standby_logo_file' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif,svg|max:10240',
+            'standby_logo_file' => 'nullable|file|mimes:jpg,jpeg,png,webp,gif|max:10240',
             'standby_bg_file' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:20480',
         ], [
             'music_files.*.mimes' => 'รองรับไฟล์เสียง mp3, m4a, aac, ogg, wav',
