@@ -107,7 +107,17 @@
                     <select id="channel" name="channel" style="max-width:420px">
                         <option value="">— ไม่กำหนด —</option>
                         @for ($ch = 1; $ch <= 9; $ch++)
-                            <option value="{{ $ch }}" @selected((string) old('channel', $slide->channel) === (string) $ch)>ช่อง {{ $ch }}{{ isset($usedChannels[$ch]) ? ' · ใช้แล้วโดย: '.\Illuminate\Support\Str::limit($usedChannels[$ch]->map->label()->implode(', '), 40) : ' · ว่าง' }}</option>
+                            @php
+                                $mine = $slide->exists && (int) $slide->channel === $ch;
+                                $others = isset($usedChannels[$ch]) ? \Illuminate\Support\Str::limit($usedChannels[$ch]->map->label()->implode(', '), 40) : null;
+                                $tag = match (true) {
+                                    $mine && $others => ' · ✔ รายการนี้ (ซ้ำกับ: '.$others.')',
+                                    $mine => ' · ✔ รายการนี้',
+                                    (bool) $others => ' · ใช้แล้วโดย: '.$others,
+                                    default => ' · ว่าง',
+                                };
+                            @endphp
+                            <option value="{{ $ch }}" @selected((string) old('channel', $slide->channel) === (string) $ch)>ช่อง {{ $ch }}{{ $tag }}</option>
                         @endfor
                     </select>
                     <div class="hint" style="margin-top:4px">1 รายการ = 1 ช่อง · อยากได้หลายช่อง ให้เพิ่มรายการใหม่ (หรือกด "คัดลอก" ที่การ์ดรายการ) แล้วตั้งเลขช่องอื่น</div>

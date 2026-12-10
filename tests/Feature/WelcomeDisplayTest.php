@@ -304,7 +304,7 @@ class WelcomeDisplayTest extends TestCase
         ]))->assertSessionHasNoErrors()->assertRedirect("/admin/slides/{$album->id}/edit");
         $this->assertCount(1, $album->fresh()->zones[Slide::ALBUM_ZONE]['items']);
         $this->admin()->get('/admin')->assertSee('📡 ช่อง 2')->assertSee('อัลบั้ม 1 ไฟล์');
-        $this->admin()->get("/admin/slides/{$album->id}/edit")->assertOk()->assertSee('อัลบั้มรูป / วิดีโอ');
+        $this->admin()->get("/admin/slides/{$album->id}/edit")->assertOk()->assertSee('อัลบั้มรูป / วิดีโอ')->assertSee('ช่อง 2 · ✔ รายการนี้');
 
         // a copy keeps the album files but not the channel number; the form lists channels in use
         $this->admin()->post("/admin/slides/{$album->id}/duplicate")->assertRedirect();
