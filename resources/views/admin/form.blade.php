@@ -91,26 +91,9 @@
         <div>
             @php $kind = old('kind', $slide->kind ?: 'welcome'); @endphp
             <fieldset class="kind-box">
-                <legend>🎞 ประเภทรายการ</legend>
-                <div class="seg">
-                    @foreach (\App\Models\Slide::KINDS as $kv => $kl)
-                        <label><input type="radio" name="kind" value="{{ $kv }}" @checked($kind === $kv)><span>{{ $kl }}</span></label>
-                    @endforeach
-                </div>
-                <div class="f" style="margin-top:12px">
-                    <label>สถานะช่อง <span class="hint">(ปิด = ไม่ขึ้นบนจอทีวี และกดเลขบนรีโมทไม่ได้ · ข้อมูลยังอยู่ เปิดกลับได้ทุกเมื่อ)</span></label>
-                    @php $on = (bool) old('is_active', $slide->exists ? $slide->is_active : true); @endphp
-                    <div class="seg onoff">
-                        <label><input type="radio" name="is_active" value="1" @checked($on)><span>🟢 เปิด</span></label>
-                        <label><input type="radio" name="is_active" value="0" @checked(! $on)><span>⚫ ปิด</span></label>
-                    </div>
-                </div>
-                <div class="f" style="margin-top:12px">
-                    <label for="name">🏷 ชื่อช่อง / ชื่อรายการ <span class="hint">(ขึ้นในหน้ารายการ หน้าอุปกรณ์ และป้ายมุมจอตอนกดเลขบนรีโมท)</span></label>
-                    <input type="text" id="name" name="name" value="{{ $v('name') }}" maxlength="100" placeholder="เช่น ต้อนรับลูกค้า, ภาพกิจกรรม, วิดีโอแนะนำบริษัท">
-                </div>
-                <div class="f" style="margin-top:12px">
-                    <label for="channel">📡 เลขช่องบนรีโมท <span class="hint">(กดเลขนี้บนรีโมททีวี = ค้างที่รายการนี้ · กด 0 = สุ่ม · กด OK = กลับไปวนตามปกติ)</span></label>
+                <legend>📡 ช่องรายการ</legend>
+                <div class="f">
+                    <label for="channel">เลขช่องบนรีโมท <span class="hint">(กดเลขนี้บนรีโมททีวี = ค้างที่รายการนี้ · กด 0 = สุ่ม · กด OK = กลับไปวนตามปกติ)</span></label>
                     @php
                         // channels already taken by other slides, so it is clear that one slide = one channel
                         $usedChannels = \App\Models\Slide::whereNotNull('channel')->when($slide->exists, fn ($q) => $q->whereKeyNot($slide->id))
@@ -131,6 +114,26 @@
                         @endfor
                     </select>
                     <div class="hint" style="margin-top:4px">1 รายการ = 1 ช่อง · อยากได้หลายช่อง ให้เพิ่มรายการใหม่ (หรือกด "คัดลอก" ที่การ์ดรายการ) แล้วตั้งเลขช่องอื่น</div>
+                </div>
+                <div class="f" style="margin-top:12px">
+                    <label>🎞 ประเภทรายการ</label>
+                    <div class="seg">
+                        @foreach (\App\Models\Slide::KINDS as $kv => $kl)
+                            <label><input type="radio" name="kind" value="{{ $kv }}" @checked($kind === $kv)><span>{{ $kl }}</span></label>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="f" style="margin-top:12px">
+                    <label>สถานะช่อง <span class="hint">(ปิด = ไม่ขึ้นบนจอทีวี และกดเลขบนรีโมทไม่ได้ · ข้อมูลยังอยู่ เปิดกลับได้ทุกเมื่อ)</span></label>
+                    @php $on = (bool) old('is_active', $slide->exists ? $slide->is_active : true); @endphp
+                    <div class="seg onoff">
+                        <label><input type="radio" name="is_active" value="1" @checked($on)><span>🟢 เปิด</span></label>
+                        <label><input type="radio" name="is_active" value="0" @checked(! $on)><span>⚫ ปิด</span></label>
+                    </div>
+                </div>
+                <div class="f" style="margin-top:12px">
+                    <label for="name">🏷 ชื่อช่อง / ชื่อรายการ <span class="hint">(ขึ้นในหน้ารายการ หน้าอุปกรณ์ และป้ายมุมจอตอนกดเลขบนรีโมท)</span></label>
+                    <input type="text" id="name" name="name" value="{{ $v('name') }}" maxlength="100" placeholder="เช่น ต้อนรับลูกค้า, ภาพกิจกรรม, วิดีโอแนะนำบริษัท">
                 </div>
             </fieldset>
 
