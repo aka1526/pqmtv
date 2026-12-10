@@ -11,7 +11,19 @@ class DeviceController extends Controller
     {
         $devices = Device::with('currentSlide')->orderByDesc('last_seen_at')->get();
 
-        return view('admin.devices', compact('devices'));
+        // Which slides each device plays: active, targeted at it (or at every device) and matching its orientation.
+        $slides = \App\Models\Slide::playlist()->get();
+        $now = now();
+        $playlists = $devices->mapWithKeys(fn (Device $d) => [
+            $d->id => $slides->filter(fn ($s) => $s->showsOn($d, $d->effectiveOrientation()))
+                ->map(fn ($s) => [
+                    'slide' => $s,
+                    'on_air' => $s->scheduleState($now) === 'on',
+                    'only_here' => (bool) $s->device_ids,
+                ])->values(),
+        ]);
+
+        return view('admin.devices', compact('devices', 'playlists'));
     }
 
     /** Small JSON feed so the devices page can refresh online status without reloading. */

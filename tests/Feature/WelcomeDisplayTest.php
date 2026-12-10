@@ -243,6 +243,16 @@ class WelcomeDisplayTest extends TestCase
         $this->assertSame(['lobby only', 'everyone'], $titles('tv-lobby'));
         $this->assertSame(['everyone'], $titles('tv-hall'));
         $this->assertSame(['everyone'], collect($this->getJson('/api/display')->json('slides'))->pluck('title')->all());
+
+        // the devices page lists each device's slides: lobby gets both, hall only the shared one
+        $html = $this->admin()->get('/admin/devices')->assertOk()->assertSee('ข้อความของเครื่องนี้')->getContent();
+        $rows = preg_split('/<tr data-id=/', $html);
+        $lobbyRow = collect($rows)->first(fn ($r) => str_starts_with($r, '"'.$lobby->id.'"'));
+        $hallRow = collect($rows)->first(fn ($r) => str_contains($r, 'value="hall"'));
+        $this->assertStringContainsString('lobby only', $lobbyRow);
+        $this->assertStringContainsString('เฉพาะเครื่องที่เลือก', $lobbyRow);
+        $this->assertStringContainsString('everyone', $hallRow);
+        $this->assertStringNotContainsString('lobby only', $hallRow);
     }
 
     public function test_popup_send_now_schedule_target_and_stop(): void

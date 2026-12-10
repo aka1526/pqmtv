@@ -19,6 +19,8 @@
     .name-form input { min-width: 160px; flex: 1; }
     .name-form select { width: auto; flex: 1; min-width: 200px; }
     .sub2 { color: var(--muted); font-size: 13px; }
+    .plist { font-size: 14px; min-width: 200px; } .plist div { margin: 2px 0; } .plist .later a { color: var(--muted); }
+    .plist .only { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: #e0e7ff; color: #3730a3; font-size: 12px; }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .actions form { margin: 0; }
     .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
@@ -53,7 +55,7 @@
     <div class="table-wrap">
         <table>
             <thead>
-            <tr><th>สถานะ</th><th>ชื่อเครื่อง</th><th>รุ่น / IP / จอ</th><th>กำลังแสดง</th><th>คำสั่ง</th></tr>
+            <tr><th>สถานะ</th><th>ชื่อเครื่อง</th><th>รุ่น / IP / จอ</th><th>กำลังแสดง</th><th>ข้อความของเครื่องนี้</th><th>คำสั่ง</th></tr>
             </thead>
             <tbody>
             @foreach ($devices as $d)
@@ -80,6 +82,17 @@
                         <div class="sub2"><span data-f="ip">{{ $d->ip }}</span>{{ $d->screen ? ' · '.$d->screen : '' }}</div>
                     </td>
                     <td data-f="showing">{{ $d->currentSlide ? ($d->currentSlide->name ?: \Illuminate\Support\Str::limit($d->currentSlide->title, 40)) : '-' }}</td>
+                    <td class="plist">
+                        @forelse ($playlists[$d->id] as $p)
+                            <div class="{{ $p['on_air'] ? '' : 'later' }}" title="{{ $p['on_air'] ? 'กำลังวนแสดง' : 'รอตามตารางเวลา / หมดเวลาแล้ว' }}">
+                                <a href="{{ route('slides.edit', $p['slide']) }}">{{ $p['slide']->name ?: \Illuminate\Support\Str::limit(str_replace("\n", ' ', $p['slide']->title), 40) }}</a>
+                                @if ($p['only_here'])<span class="only">เฉพาะเครื่องที่เลือก</span>@endif
+                                @unless ($p['on_air'])<span class="sub2">· ยังไม่ถึงเวลา</span>@endunless
+                            </div>
+                        @empty
+                            <span class="sub2">ไม่มี — จอจะขึ้นหน้า Coming Soon</span>
+                        @endforelse
+                    </td>
                     <td>
                         <div class="actions">
                             <form method="POST" action="{{ route('devices.command', $d) }}">

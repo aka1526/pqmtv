@@ -398,6 +398,9 @@
                         @empty
                             <div class="hint">ยังไม่มีเครื่อง — เปิดแอปบนทีวีก่อน เครื่องจะมาอยู่ที่หน้า "อุปกรณ์" เอง</div>
                         @endforelse
+                        @if ($devices->isNotEmpty())
+                            <div class="hint" style="margin-top:6px">ไม่รู้ว่าเครื่องไหนคือทีวีตัวไหน: ไปที่หน้า <a href="{{ route('devices.index') }}" target="_blank">อุปกรณ์</a> กด "🔎 ระบุจอ" ชื่อจะขึ้นบนทีวีเครื่องนั้น แล้วตั้งชื่อเครื่องไว้ (เช่น ทีวีล็อบบี้ ชั้น 1)</div>
+                        @endif
                     </div>
                 </div>
                 <div class="f">
