@@ -99,12 +99,18 @@
                 </div>
                 <div class="f" style="margin-top:12px">
                     <label for="channel">📡 เลขช่องบนรีโมท <span class="hint">(กดเลขนี้บนรีโมททีวี = ค้างที่รายการนี้ · กด 0 = สุ่ม · กด OK = กลับไปวนตามปกติ)</span></label>
-                    <select id="channel" name="channel" style="max-width:220px">
+                    @php
+                        // channels already taken by other slides, so it is clear that one slide = one channel
+                        $usedChannels = \App\Models\Slide::whereNotNull('channel')->when($slide->exists, fn ($q) => $q->whereKeyNot($slide->id))
+                            ->orderBy('sort_order')->orderBy('id')->get()->groupBy('channel');
+                    @endphp
+                    <select id="channel" name="channel" style="max-width:420px">
                         <option value="">— ไม่กำหนด —</option>
                         @for ($ch = 1; $ch <= 9; $ch++)
-                            <option value="{{ $ch }}" @selected((string) old('channel', $slide->channel) === (string) $ch)>ช่อง {{ $ch }}</option>
+                            <option value="{{ $ch }}" @selected((string) old('channel', $slide->channel) === (string) $ch)>ช่อง {{ $ch }}{{ isset($usedChannels[$ch]) ? ' · ใช้แล้วโดย: '.\Illuminate\Support\Str::limit($usedChannels[$ch]->map->label()->implode(', '), 40) : ' · ว่าง' }}</option>
                         @endfor
                     </select>
+                    <div class="hint" style="margin-top:4px">1 รายการ = 1 ช่อง · อยากได้หลายช่อง ให้เพิ่มรายการใหม่ (หรือกด "คัดลอก" ที่การ์ดรายการ) แล้วตั้งเลขช่องอื่น</div>
                 </div>
             </fieldset>
 

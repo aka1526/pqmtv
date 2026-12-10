@@ -118,6 +118,7 @@ class SlideController extends Controller
             $zones[$zi]['items'] = array_values(array_filter($zones[$zi]['items'] ?? [], fn ($i) => $i['path']));
         }
         $copy->zones = $zones ?: null;
+        $copy->channel = null; // one slide per channel: the copy gets its own number when edited
         $copy->sort_order = (int) Slide::max('sort_order') + 1;
         $copy->save();
 
