@@ -33,7 +33,7 @@
             </div>
         @endif
         <div class="f">
-            <label>เพิ่มรูป / วิดีโอ <span class="hint">(เลือกได้หลายไฟล์ · jpg png webp gif mp4)</span></label>
+            <label>เพิ่มรูป / วิดีโอ <span class="hint">(เลือกได้หลายไฟล์ · รูป jpg png webp gif ไม่เกิน 20MB · วิดีโอ mp4 webm ไม่เกิน 500MB)</span></label>
             <input type="file" name="zone_files[{{ $zi }}][]" multiple accept="image/*,video/mp4,video/webm,.mp4,.m4v,.webm" class="zone-files" data-zone="{{ $zi }}">
         </div>
         <div class="cols">

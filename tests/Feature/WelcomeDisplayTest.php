@@ -255,6 +255,33 @@ class WelcomeDisplayTest extends TestCase
         $this->admin()->get('/admin')->assertSee('/display?slide='.$hidden->id, false);
     }
 
+    public function test_album_accepts_any_real_mp4_but_rejects_disguised_files(): void
+    {
+        $real = function (string $name, string $bytes) {
+            $path = tempnam(sys_get_temp_dir(), 'up');
+            file_put_contents($path, $bytes);
+
+            return new UploadedFile($path, $name, null, null, true);
+        };
+        // MP4s whose brand makes the server read them as video/3gpp or video/quicktime (camera / phone / x264 tools)
+        $box = fn (string $type, string $brand) => pack('N', 24).$type.$brand.pack('N', 0).'isommp42'.str_repeat("\0", 64);
+        $this->admin()->post('/admin/slides', $this->validPayload([
+            'kind' => 'album', 'title' => '', 'channel' => 3,
+            'zone_files' => [2 => [$real('File_1_x264.mp4', $box('ftyp', '3gp4')), $real('qt.mp4', $box('ftyp', 'qt  '))]],
+        ]))->assertSessionHasNoErrors();
+        $items = Slide::where('channel', 3)->firstOrFail()->zones[Slide::ALBUM_ZONE]['items'];
+        $this->assertSame(['video', 'video'], array_column($items, 'kind'));
+        $this->assertStringEndsWith('.mp4', $items[0]['path']);
+
+        // a script or text renamed to .mp4 / .jpg is still refused, with the file name in the message
+        $this->admin()->post('/admin/slides', $this->validPayload([
+            'kind' => 'album', 'title' => '', 'channel' => 4,
+            'zone_files' => [2 => [$real('evil.mp4', '<?php echo 1; ?>'), $real('fake.jpg', 'hello')]],
+        ]))->assertSessionHasErrors(['zone_files.2.0', 'zone_files.2.1']);
+        $this->assertStringContainsString('evil.mp4', session('errors')->first('zone_files.2.0'));
+        $this->assertNull(Slide::where('channel', 4)->first());
+    }
+
     public function test_album_slide_channel_play_mode_storage_and_clear(): void
     {
         // an album needs at least one file; the title is optional

@@ -176,7 +176,7 @@ class SlideController extends Controller
             'bg_image_file' => $img,
             'image_file' => $img,
             // 100 MB (php.ini post_max_size is 100M); H.264 MP4 plays on virtually every TV box
-            'bg_video_file' => ['nullable', 'file', 'mimes:mp4,m4v,webm', 'max:102400'],
+            'bg_video_file' => ['nullable', self::mediaRule(images: false)],
             'music_mode' => 'nullable|in:global,own,off',
             'ticker_mode' => 'nullable|in:global,own,off',
             'ticker_text' => 'nullable|string|max:3000|required_if:ticker_mode,own',
@@ -203,7 +203,7 @@ class SlideController extends Controller
             'zones.*.remove' => 'nullable|array',
             'zone_files' => 'nullable|array|max:3',
             'zone_files.*' => 'nullable|array|max:20',
-            'zone_files.*.*' => ['file', 'mimes:jpg,jpeg,png,webp,gif,mp4,m4v,webm', 'max:102400'],
+            'zone_files.*.*' => [self::mediaRule()],
         ], [
             'title.required_unless' => 'กรุณาใส่ข้อความต้อนรับ',
             'channel.between' => 'เลขช่องต้องเป็น 1-9',
@@ -253,6 +253,52 @@ class SlideController extends Controller
         unset($data['bg_image_file'], $data['image_file'], $data['bg_video_file'], $data['music_file'], $data['music_library'], $data['zones'], $data['zone_files']);
 
         return $data;
+    }
+
+    private const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+
+    private const VIDEO_EXTS = ['mp4', 'm4v', 'webm'];
+
+    private const IMAGE_MAX_MB = 20;
+
+    private const VIDEO_MAX_MB = 500;
+
+    /**
+     * Picture / video upload check with Thai messages naming the file. Laravel's "mimes" rule rejects many
+     * ordinary MP4s: when the "moov" box comes first or the brand is "qt", the server reads the content as
+     * video/quicktime (→ .mov) or application/octet-stream. Here a file with a video extension passes when its
+     * content is any video (or unknown binary); it is stored under its own .mp4/.webm name and served with nosniff.
+     */
+    private static function mediaRule(bool $images = true, bool $videos = true): \Closure
+    {
+        return function (string $attr, $file, \Closure $fail) use ($images, $videos) {
+            if (! $file instanceof UploadedFile) {
+                return $fail('ไฟล์ที่ส่งมาไม่ถูกต้อง');
+            }
+            $name = $file->getClientOriginalName();
+            if (! $file->isValid()) {
+                return $fail(match ($file->getError()) {
+                    UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => "ไฟล์ {$name} ใหญ่เกินที่เซิร์ฟเวอร์รับได้ (upload_max_filesize = ".ini_get('upload_max_filesize').')',
+                    UPLOAD_ERR_PARTIAL => "อัปโหลด {$name} ไม่ครบ (เน็ตหลุดระหว่างส่ง) ลองใหม่อีกครั้ง",
+                    UPLOAD_ERR_NO_TMP_DIR, UPLOAD_ERR_CANT_WRITE => "เซิร์ฟเวอร์เขียนไฟล์ชั่วคราวไม่ได้ ({$name}) ตรวจสิทธิ์โฟลเดอร์ upload_tmp_dir",
+                    default => "อัปโหลด {$name} ไม่สำเร็จ: ".$file->getErrorMessage(),
+                });
+            }
+            $ext = strtolower($file->getClientOriginalExtension());
+            $mime = (string) $file->getMimeType();
+            $isImage = $images && in_array($ext, self::IMAGE_EXTS, true) && str_starts_with($mime, 'image/');
+            $isVideo = $videos && in_array($ext, self::VIDEO_EXTS, true)
+                && (str_starts_with($mime, 'video/') || in_array($mime, ['application/octet-stream', 'application/mp4', 'audio/mp4'], true));
+            if (! $isImage && ! $isVideo) {
+                $allowed = implode(', ', array_merge($images ? ['jpg', 'png', 'webp', 'gif'] : [], $videos ? ['mp4', 'm4v', 'webm'] : []));
+
+                return $fail("ไฟล์ {$name} ไม่รองรับ (เนื้อไฟล์เป็น {$mime}) · ใช้ได้: {$allowed}");
+            }
+            $maxMb = $isVideo ? self::VIDEO_MAX_MB : self::IMAGE_MAX_MB;
+            if ($file->getSize() > $maxMb * 1024 * 1024) {
+                $fail(sprintf('ไฟล์ %s ขนาด %.0f MB ใหญ่เกินกำหนด (%s ไม่เกิน %d MB)', $name, $file->getSize() / 1048576, $isVideo ? 'วิดีโอ' : 'รูป', $maxMb));
+            }
+        };
     }
 
     private function handleImages(Request $request, Slide $slide): void

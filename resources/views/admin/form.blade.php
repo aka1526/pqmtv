@@ -309,7 +309,7 @@
                     </div>
                 </div>
                 <div class="f">
-                    <label>วิดีโอพื้นหลัง <span class="hint">(MP4 H.264 แนะนำ · ไม่เกิน 100MB · แสดงทับรูปพื้นหลัง)</span></label>
+                    <label>วิดีโอพื้นหลัง <span class="hint">(MP4 H.264 แนะนำ · ไม่เกิน 500MB · แสดงทับรูปพื้นหลัง)</span></label>
                     <div class="upload">
                         <div style="width:96px;text-align:center;font-size:30px;flex-shrink:0">🎬</div>
                         <div class="side">
