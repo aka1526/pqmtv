@@ -279,6 +279,12 @@ class Slide extends Model
         return \Illuminate\Support\Str::limit(str_replace("\n", ' ', (string) $this->title), 60);
     }
 
+    /** What a channel shows, for pickers and cards: "💬 ข้อความต้อนรับ · ยินดีต้อนรับ". */
+    public function channelSummary(int $limit = 30): string
+    {
+        return self::KINDS[$this->isAlbum() ? 'album' : 'welcome'].' · '.\Illuminate\Support\Str::limit($this->label(), $limit);
+    }
+
     private function displayZones(): array
     {
         return array_map([self::class, 'zoneArray'], array_slice(array_values((array) $this->zones), 0, $this->extraZoneCount()));

@@ -62,7 +62,7 @@
             @php
                 // channel number -> first slide using it (what the remote / "fixed" mode would show)
                 $channelNames = \App\Models\Slide::whereNotNull('channel')->orderBy('sort_order')->orderBy('id')->get()
-                    ->unique('channel')->mapWithKeys(fn ($s) => [$s->channel => \Illuminate\Support\Str::limit($s->label(), 30)]);
+                    ->unique('channel')->mapWithKeys(fn ($s) => [$s->channel => $s->channelSummary(24)]);
             @endphp
             @foreach ($devices as $d)
                 <tr data-id="{{ $d->id }}">
@@ -85,7 +85,7 @@
                                 <option value="loop" @selected($playNow === 'loop')>🔁 วนตามลำดับ</option>
                                 <option value="shuffle" @selected($playNow === 'shuffle')>🔀 สุ่ม</option>
                                 @for ($ch = 1; $ch <= 9; $ch++)
-                                    <option value="fixed:{{ $ch }}" @selected($playNow === "fixed:$ch")>📌 ค้างช่อง {{ $ch }}{{ isset($channelNames[$ch]) ? ' · '.$channelNames[$ch] : ' (ยังไม่มีรายการ)' }}</option>
+                                    <option value="fixed:{{ $ch }}" @selected($playNow === "fixed:$ch")>📌 ค้างช่อง {{ $ch }}: {{ $channelNames[$ch] ?? '(ยังไม่มีรายการ)' }}</option>
                                 @endfor
                             </select>
                             <button class="btn btn-sm" type="submit">บันทึก</button>

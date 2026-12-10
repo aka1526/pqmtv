@@ -80,7 +80,7 @@
                     <div class="row">
                         @php $state = $slide->is_active ? $slide->scheduleState() : 'hidden'; @endphp
                         <span class="badge {{ $state === 'on' ? 'on' : 'off' }}">{{ ['on' => '● กำลังแสดง', 'waiting' => 'รอเวลา', 'ended' => 'หมดเวลา', 'hidden' => 'ซ่อน'][$state] }}</span>
-                        @if ($slide->channel)<span class="badge ch" title="กดเลข {{ $slide->channel }} บนรีโมท">📡 ช่อง {{ $slide->channel }}</span>@endif
+                        @if ($slide->channel)<span class="badge ch" title="กดเลข {{ $slide->channel }} บนรีโมท">📡 ช่อง {{ $slide->channel }}: {{ \App\Models\Slide::KINDS[$slide->isAlbum() ? 'album' : 'welcome'] }}</span>@endif
                         <span>ลำดับ {{ $slide->sort_order }}</span>
                         @if ($slide->isAlbum())
                             <span>🖼 อัลบั้ม {{ count(((array) $slide->zones)[\App\Models\Slide::ALBUM_ZONE]['items'] ?? []) }} ไฟล์ (เล่นจนครบ)</span>

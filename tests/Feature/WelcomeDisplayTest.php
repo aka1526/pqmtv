@@ -284,7 +284,7 @@ class WelcomeDisplayTest extends TestCase
         // storage reported by the app shows on the devices page
         $box = Device::where('uid', 'tv-box1')->firstOrFail();
         $this->assertSame('ว่าง 3 GB / 8 GB · ไฟล์ในเครื่อง 120 MB', $box->storageText());
-        $this->admin()->get('/admin/devices')->assertSee('ว่าง 3 GB / 8 GB')->assertSee('ค้างช่อง 2 · อัลบั้ม 2 ไฟล์');
+        $this->admin()->get('/admin/devices')->assertSee('ว่าง 3 GB / 8 GB')->assertSee('ค้างช่อง 2: 🖼 อัลบั้มรูป / วิดีโอ · อัลบั้ม 2 ไฟล์');
 
         // the device's play mode is sent to the TV, and changes the version so the TV re-applies it
         $v1 = $r->json('version');
@@ -303,15 +303,15 @@ class WelcomeDisplayTest extends TestCase
             'kind' => 'album', 'title' => '', 'zones' => [2 => ['remove' => [0]]],
         ]))->assertSessionHasNoErrors()->assertRedirect("/admin/slides/{$album->id}/edit");
         $this->assertCount(1, $album->fresh()->zones[Slide::ALBUM_ZONE]['items']);
-        $this->admin()->get('/admin')->assertSee('📡 ช่อง 2')->assertSee('อัลบั้ม 1 ไฟล์');
-        $this->admin()->get("/admin/slides/{$album->id}/edit")->assertOk()->assertSee('อัลบั้มรูป / วิดีโอ')->assertSee('ช่อง 2 · ✔ รายการนี้');
+        $this->admin()->get('/admin')->assertSee('📡 ช่อง 2: 🖼 อัลบั้มรูป / วิดีโอ')->assertSee('อัลบั้ม 1 ไฟล์');
+        $this->admin()->get("/admin/slides/{$album->id}/edit")->assertOk()->assertSee('อัลบั้มรูป / วิดีโอ')->assertSee('ช่อง 2: 🖼 อัลบั้มรูป / วิดีโอ (รายการนี้)');
 
         // a copy keeps the album files but not the channel number; the form lists channels in use
         $this->admin()->post("/admin/slides/{$album->id}/duplicate")->assertRedirect();
         $copy = Slide::latest('id')->first();
         $this->assertNull($copy->channel);
         $this->assertCount(1, $copy->zones[Slide::ALBUM_ZONE]['items']);
-        $this->admin()->get("/admin/slides/{$copy->id}/edit")->assertSee('ช่อง 2 · ใช้แล้วโดย: อัลบั้ม 1 ไฟล์');
+        $this->admin()->get("/admin/slides/{$copy->id}/edit")->assertSee('ช่อง 2: 🖼 อัลบั้มรูป / วิดีโอ · อัลบั้ม 1 ไฟล์');
     }
 
     public function test_slides_can_target_specific_devices(): void

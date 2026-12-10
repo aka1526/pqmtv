@@ -98,26 +98,28 @@
                     @endforeach
                 </div>
                 <div class="f" style="margin-top:12px">
+                    <label for="name">🏷 ชื่อช่อง / ชื่อรายการ <span class="hint">(ขึ้นในหน้ารายการ หน้าอุปกรณ์ และป้ายมุมจอตอนกดเลขบนรีโมท)</span></label>
+                    <input type="text" id="name" name="name" value="{{ $v('name') }}" maxlength="100" placeholder="เช่น ต้อนรับลูกค้า, ภาพกิจกรรม, วิดีโอแนะนำบริษัท">
+                </div>
+                <div class="f" style="margin-top:12px">
                     <label for="channel">📡 เลขช่องบนรีโมท <span class="hint">(กดเลขนี้บนรีโมททีวี = ค้างที่รายการนี้ · กด 0 = สุ่ม · กด OK = กลับไปวนตามปกติ)</span></label>
                     @php
                         // channels already taken by other slides, so it is clear that one slide = one channel
                         $usedChannels = \App\Models\Slide::whereNotNull('channel')->when($slide->exists, fn ($q) => $q->whereKeyNot($slide->id))
                             ->orderBy('sort_order')->orderBy('id')->get()->groupBy('channel');
                     @endphp
-                    <select id="channel" name="channel" style="max-width:420px">
+                    {{-- "ช่อง 1: 💬 ข้อความต้อนรับ (รายการนี้)" / "ช่อง 2: 🖼 อัลบั้มรูป / วิดีโอ · ..." / "ช่อง 3: ว่าง"; the script keeps the chosen one in step with the type --}}
+                    @php $chosenChannel = (string) old('channel', $slide->channel); @endphp
+                    <select id="channel" name="channel" style="max-width:520px">
                         <option value="">— ไม่กำหนด —</option>
                         @for ($ch = 1; $ch <= 9; $ch++)
                             @php
-                                $mine = $slide->exists && (int) $slide->channel === $ch;
-                                $others = isset($usedChannels[$ch]) ? \Illuminate\Support\Str::limit($usedChannels[$ch]->map->label()->implode(', '), 40) : null;
-                                $tag = match (true) {
-                                    $mine && $others => ' · ✔ รายการนี้ (ซ้ำกับ: '.$others.')',
-                                    $mine => ' · ✔ รายการนี้',
-                                    (bool) $others => ' · ใช้แล้วโดย: '.$others,
-                                    default => ' · ว่าง',
-                                };
+                                $others = isset($usedChannels[$ch]) ? \Illuminate\Support\Str::limit($usedChannels[$ch]->map->channelSummary(24)->implode(', '), 60) : '';
+                                $mine = $chosenChannel === (string) $ch;
+                                $myName = trim((string) old('name', $slide->name));
+                                $text = $mine ? \App\Models\Slide::KINDS[$kind === 'album' ? 'album' : 'welcome'].($myName !== '' ? ' · '.$myName : '').' (รายการนี้)'.($others ? ' — ซ้ำกับ '.$others : '') : ($others ?: 'ว่าง');
                             @endphp
-                            <option value="{{ $ch }}" @selected((string) old('channel', $slide->channel) === (string) $ch)>ช่อง {{ $ch }}{{ $tag }}</option>
+                            <option value="{{ $ch }}" data-others="{{ $others }}" @selected($mine)>ช่อง {{ $ch }}: {{ $text }}</option>
                         @endfor
                     </select>
                     <div class="hint" style="margin-top:4px">1 รายการ = 1 ช่อง · อยากได้หลายช่อง ให้เพิ่มรายการใหม่ (หรือกด "คัดลอก" ที่การ์ดรายการ) แล้วตั้งเลขช่องอื่น</div>
@@ -438,10 +440,6 @@
 
             <fieldset>
                 <legend>การแสดงบนจอ</legend>
-                <div class="f">
-                    <label for="name">ชื่อเรียกภายใน <span class="hint">(ไม่แสดงบนจอ)</span></label>
-                    <input type="text" id="name" name="name" value="{{ $v('name') }}" placeholder="เช่น ต้อนรับคณะดูงาน 12 ธ.ค.">
-                </div>
                 <div class="cols">
                     <div class="f">
                         <label for="duration">แสดงนาน (วินาที)</label>
@@ -757,7 +755,22 @@
         Array.prototype.forEach.call(document.querySelectorAll('.welcome-only'), function (f) { f.style.display = album ? 'none' : ''; });
         Array.prototype.forEach.call(document.querySelectorAll('.album-only'), function (f) { f.style.display = album ? '' : 'none'; });
         document.getElementById('title').required = !album;
+        channelLabels();
     }
+    // channel picker: the chosen number shows this slide's type, the others show what uses them
+    var kindNames = @json(\App\Models\Slide::KINDS);
+    var channelSelect = document.getElementById('channel');
+    function channelLabels() {
+        var name = (val('name') || '').trim();
+        var mine = kindNames[val('kind') === 'album' ? 'album' : 'welcome'] + (name ? ' · ' + name : '') + ' (รายการนี้)';
+        Array.prototype.forEach.call(channelSelect.options, function (o) {
+            if (!o.value) return;
+            var others = o.getAttribute('data-others');
+            o.textContent = 'ช่อง ' + o.value + ': ' + (o.selected ? mine + (others ? ' — ซ้ำกับ ' + others : '') : (others || 'ว่าง'));
+        });
+    }
+    channelSelect.addEventListener('change', channelLabels);
+    document.getElementById('name').addEventListener('input', channelLabels);
     Array.prototype.forEach.call(document.querySelectorAll('input[name=kind]'), function (r) {
         r.addEventListener('change', kindChanged);
     });
