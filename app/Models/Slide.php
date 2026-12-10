@@ -18,7 +18,7 @@ class Slide extends Model
         'image', 'image_position', 'image_size',
         'duration', 'is_active', 'sort_order',
         'start_at', 'end_at', 'days', 'time_from', 'time_to', 'device_ids',
-        'layout', 'zones', 'orientation',
+        'layout', 'zones', 'orientation', 'kind', 'channel',
     ];
 
     /** Layouts: label + number of extra zones (B, C) besides the main welcome zone A. */
@@ -31,7 +31,13 @@ class Slide extends Model
         'main-two' => ['หลัก 2/3 + 2 ช่องซ้อน', 2],
     ];
 
-    public const DAY_NAMES = [1 => 'จ.', 2 => 'อ.', 3 => 'พ.', 4 => 'พฤ.', 5 => 'ศ.', 6 => 'ส.', 7 => 'อา.'];
+    /** Slide types: a welcome message, or an album (pictures / videos playing full-size in zone A). */
+    public const KINDS = ['welcome' => '💬 ข้อความต้อนรับ', 'album' => '🖼 อัลบั้มรูป / วิดีโอ'];
+
+    /** zones[0], zones[1] = extra zones B / C; zones[2] = the album of an album slide (same shape). */
+    public const ALBUM_ZONE = 2;
+
+        public const DAY_NAMES = [1 => 'จ.', 2 => 'อ.', 3 => 'พ.', 4 => 'พฤ.', 5 => 'ศ.', 6 => 'ส.', 7 => 'อา.'];
 
     protected $casts = [
         'text_shadow' => 'boolean',
@@ -220,6 +226,10 @@ class Slide extends Model
             'duration' => $this->duration,
             'layout' => $this->layout ?: 'full',
             'zones' => $this->displayZones(),
+            'kind' => $this->isAlbum() ? 'album' : 'welcome',
+            'album' => $this->isAlbum() ? self::zoneArray(((array) $this->zones)[self::ALBUM_ZONE] ?? []) : null,
+            'channel' => $this->channel,
+            'label' => $this->label(),
         ];
     }
 
@@ -251,21 +261,39 @@ class Slide extends Model
         ];
     }
 
-    private function displayZones(): array
+    public function isAlbum(): bool
     {
-        $zones = [];
-        foreach (array_slice((array) $this->zones, 0, $this->extraZoneCount()) as $z) {
-            $zones[] = [
-                'type' => ($z['type'] ?? 'media') === 'web' ? 'web' : 'media',
-                'url' => $z['url'] ?? null,
-                'fit' => ($z['fit'] ?? 'cover') === 'contain' ? 'contain' : 'cover',
-                'bg' => $z['bg'] ?? '#000000',
-                'seconds' => (int) ($z['seconds'] ?? 8),
-                'sound' => (bool) ($z['sound'] ?? false),
-                'items' => array_map(fn ($i) => ['src' => '/'.$i['path'], 'kind' => $i['kind']], $z['items'] ?? []),
-            ];
+        return $this->kind === 'album';
+    }
+
+    /** Short label for lists: the name, else the title, else (album) "อัลบั้ม N รายการ". */
+    public function label(): string
+    {
+        if ($this->name) {
+            return $this->name;
+        }
+        if ($this->isAlbum() && trim((string) $this->title) === '') {
+            return 'อัลบั้ม '.count(((array) $this->zones)[self::ALBUM_ZONE]['items'] ?? []).' ไฟล์';
         }
 
-        return $zones;
+        return \Illuminate\Support\Str::limit(str_replace("\n", ' ', (string) $this->title), 60);
+    }
+
+    private function displayZones(): array
+    {
+        return array_map([self::class, 'zoneArray'], array_slice(array_values((array) $this->zones), 0, $this->extraZoneCount()));
+    }
+
+    private static function zoneArray(array $z): array
+    {
+        return [
+            'type' => ($z['type'] ?? 'media') === 'web' ? 'web' : 'media',
+            'url' => $z['url'] ?? null,
+            'fit' => ($z['fit'] ?? 'cover') === 'contain' ? 'contain' : 'cover',
+            'bg' => $z['bg'] ?? '#000000',
+            'seconds' => (int) ($z['seconds'] ?? 8),
+            'sound' => (bool) ($z['sound'] ?? false),
+            'items' => array_map(fn ($i) => ['src' => '/'.$i['path'], 'kind' => $i['kind']], $z['items'] ?? []),
+        ];
     }
 }

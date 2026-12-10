@@ -71,7 +71,7 @@ class SlideController extends Controller
 
     public function update(Request $request, Slide $slide)
     {
-        $slide->fill($this->validated($request));
+        $slide->fill($this->validated($request, $slide));
         $this->handleImages($request, $slide);
         $this->handleZones($request, $slide);
         $slide->save();
@@ -126,14 +126,16 @@ class SlideController extends Controller
 
     // ---------------------------------------------------------------------
 
-    private function validated(Request $request): array
+    private function validated(Request $request, ?Slide $slide = null): array
     {
         $hex = ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'];
         $img = ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,gif', 'max:20480'];
 
         $data = $request->validate([
             'name' => 'nullable|string|max:100',
-            'title' => 'required|string|max:500',
+            'kind' => 'nullable|in:welcome,album',
+            'channel' => 'nullable|integer|between:1,9',
+            'title' => 'required_unless:kind,album|nullable|string|max:500',
             'subtitle' => 'nullable|string|max:1000',
             'title_color' => $hex,
             'subtitle_color' => $hex,
@@ -181,18 +183,19 @@ class SlideController extends Controller
             }],
             'layout' => ['required', Rule::in(array_keys(Slide::LAYOUTS))],
             'orientation' => 'required|in:any,landscape,portrait',
-            'zones' => 'nullable|array|max:2',
+            'zones' => 'nullable|array|max:3',
             'zones.*.type' => 'nullable|in:media,web',
             'zones.*.url' => 'nullable|url:http,https|max:2000',
             'zones.*.fit' => 'nullable|in:cover,contain',
             'zones.*.bg' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'zones.*.seconds' => 'nullable|integer|min:2|max:3600',
             'zones.*.remove' => 'nullable|array',
-            'zone_files' => 'nullable|array|max:2',
+            'zone_files' => 'nullable|array|max:3',
             'zone_files.*' => 'nullable|array|max:20',
             'zone_files.*.*' => ['file', 'mimes:jpg,jpeg,png,webp,gif,mp4,m4v,webm', 'max:102400'],
         ], [
-            'title.required' => 'กรุณาใส่ข้อความต้อนรับ',
+            'title.required_unless' => 'กรุณาใส่ข้อความต้อนรับ',
+            'channel.between' => 'เลขช่องต้องเป็น 1-9',
             'end_at.after' => 'วันเวลาสิ้นสุดต้องอยู่หลังวันเวลาเริ่ม',
             'device_ids.required_if' => 'กรุณาเลือกเครื่องอย่างน้อย 1 เครื่อง',
             'ticker_text.required_if' => 'กรุณาใส่ข้อความวิ่งของรายการนี้ (หรือเลือก "ใช้ตัวอักษรวิ่งรวม")',
@@ -203,6 +206,17 @@ class SlideController extends Controller
             '*.mimes' => 'ชนิดไฟล์ไม่รองรับ (รูป: jpg, png, webp, gif · วิดีโอ: mp4, webm)',
         ]);
 
+        $data['kind'] = $data['kind'] ?? 'welcome';
+        $data['title'] = $data['title'] ?? ''; // album slides may have no text
+        if ($data['kind'] === 'album') {
+            // an album needs at least one picture / video: count what stays plus what is being uploaded
+            $a = Slide::ALBUM_ZONE;
+            $removed = array_map('intval', (array) $request->input("zones.$a.remove", []));
+            $kept = array_diff_key(((array) $slide?->zones)[$a]['items'] ?? [], array_flip($removed));
+            if (! $kept && ! $request->file("zone_files.$a")) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['zone_files' => 'กรุณาเลือกรูปหรือวิดีโอใส่อัลบั้มอย่างน้อย 1 ไฟล์']);
+            }
+        }
         $data['text_shadow'] = $request->boolean('text_shadow');
         $data['is_active'] = $request->boolean('is_active');
         $days = array_map('intval', $data['days'] ?? []);
@@ -263,23 +277,23 @@ class SlideController extends Controller
     }
 
     /**
-     * Extra zones B / C of a split-screen layout. Settings come from zones[i][...], new media from
+     * Extra zones B / C of a split-screen layout, plus the album (zones[2]). Settings come from zones[i][...], new media from
      * zone_files[i][] (several files at once), and zones[i][remove][] lists item indexes to delete.
      * Zones beyond the chosen layout are kept (not shown) so switching layouts back loses nothing.
      */
     private function handleZones(Request $request, Slide $slide): void
     {
-        $zones = array_values((array) $slide->zones);
+        $zones = (array) $slide->zones;
         $input = (array) $request->input('zones', []);
         $files = (array) $request->file('zone_files', []);
 
-        for ($i = 0; $i < 2; $i++) {
+        for ($i = 0; $i <= Slide::ALBUM_ZONE; $i++) {
             if (! isset($input[$i]) && empty($files[$i])) {
                 continue;
             }
             $in = (array) ($input[$i] ?? []);
             $z = $zones[$i] ?? ['type' => 'media', 'url' => null, 'fit' => 'cover', 'bg' => '#000000', 'seconds' => 8, 'sound' => false, 'items' => []];
-            $z['type'] = ($in['type'] ?? $z['type']) === 'web' ? 'web' : 'media';
+            $z['type'] = $i !== Slide::ALBUM_ZONE && ($in['type'] ?? $z['type']) === 'web' ? 'web' : 'media';
             $z['url'] = array_key_exists('url', $in) ? ($in['url'] ?: null) : $z['url'];
             $z['fit'] = ($in['fit'] ?? $z['fit']) === 'contain' ? 'contain' : 'cover';
             $z['bg'] = $in['bg'] ?? $z['bg'];
@@ -304,6 +318,13 @@ class SlideController extends Controller
             $zones[$i] = $z;
         }
 
+        // keep slot numbers (2 = album) by filling the gaps, so it is stored as a JSON list
+        if ($zones) {
+            for ($k = 0; $k < max(array_keys($zones)); $k++) {
+                $zones[$k] ??= ['type' => 'media', 'url' => null, 'fit' => 'cover', 'bg' => '#000000', 'seconds' => 8, 'sound' => false, 'items' => []];
+            }
+            ksort($zones);
+        }
         $slide->zones = $zones ?: null;
     }
 

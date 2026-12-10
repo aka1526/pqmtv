@@ -20,6 +20,7 @@
     .name-form select { width: auto; flex: 1; min-width: 200px; }
     .sub2 { color: var(--muted); font-size: 13px; }
     .plist { font-size: 14px; min-width: 200px; } .plist div { margin: 2px 0; } .plist .later a { color: var(--muted); } .plist-act { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .sub2.low { color: #b91c1c; font-weight: 600; }
     .plist .only { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: #e0e7ff; color: #3730a3; font-size: 12px; }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .actions form { margin: 0; }
@@ -58,6 +59,11 @@
             <tr><th>สถานะ</th><th>ชื่อเครื่อง</th><th>รุ่น / IP / จอ</th><th>กำลังแสดง</th><th>ข้อความของเครื่องนี้</th><th>คำสั่ง</th></tr>
             </thead>
             <tbody>
+            @php
+                // channel number -> first slide using it (what the remote / "fixed" mode would show)
+                $channelNames = \App\Models\Slide::whereNotNull('channel')->orderBy('sort_order')->orderBy('id')->get()
+                    ->unique('channel')->mapWithKeys(fn ($s) => [$s->channel => \Illuminate\Support\Str::limit($s->label(), 30)]);
+            @endphp
             @foreach ($devices as $d)
                 <tr data-id="{{ $d->id }}">
                     <td>
@@ -74,18 +80,27 @@
                                     <option value="{{ $ov }}" @selected($d->orientation === $ov)>{{ $ol }}</option>
                                 @endforeach
                             </select>
+                            @php $playNow = $d->play_mode === 'fixed' ? 'fixed:'.$d->play_channel : ($d->play_mode ?: 'loop'); @endphp
+                            <select name="play" title="โหมดเล่น (กดเลขบนรีโมทเปลี่ยนชั่วคราวได้ · กด OK กลับมาโหมดนี้)">
+                                <option value="loop" @selected($playNow === 'loop')>🔁 วนตามลำดับ</option>
+                                <option value="shuffle" @selected($playNow === 'shuffle')>🔀 สุ่ม</option>
+                                @for ($ch = 1; $ch <= 9; $ch++)
+                                    <option value="fixed:{{ $ch }}" @selected($playNow === "fixed:$ch")>📌 ค้างช่อง {{ $ch }}{{ isset($channelNames[$ch]) ? ' · '.$channelNames[$ch] : ' (ยังไม่มีรายการ)' }}</option>
+                                @endfor
+                            </select>
                             <button class="btn btn-sm" type="submit">บันทึก</button>
                         </form>
                     </td>
                     <td>
                         <div>{{ \Illuminate\Support\Str::limit($d->model, 50) ?: '-' }}</div>
                         <div class="sub2"><span data-f="ip">{{ $d->ip }}</span>{{ $d->screen ? ' · '.$d->screen : '' }}</div>
+                        <div class="sub2 {{ $d->storageLow() ? 'low' : '' }}" data-f="storage" title="พื้นที่เก็บข้อมูลของกล่อง (แอปรายงานมาทุก 5 วินาที)">{{ $d->storageText() ? '💾 '.$d->storageText() : '' }}</div>
                     </td>
                     <td data-f="showing">{{ $d->currentSlide ? ($d->currentSlide->name ?: \Illuminate\Support\Str::limit($d->currentSlide->title, 40)) : '-' }}</td>
                     <td class="plist">
                         @forelse ($playlists[$d->id] as $p)
                             <div class="{{ $p['on_air'] ? '' : 'later' }}" title="{{ $p['on_air'] ? 'กำลังวนแสดง' : 'รอตามตารางเวลา / หมดเวลาแล้ว' }}">
-                                <a href="{{ route('slides.edit', $p['slide']) }}">{{ $p['slide']->name ?: \Illuminate\Support\Str::limit(str_replace("\n", ' ', $p['slide']->title), 40) }}</a>
+                                <a href="{{ route('slides.edit', $p['slide']) }}">{{ \Illuminate\Support\Str::limit($p['slide']->label(), 40) }}</a>
                                 @if ($p['only_here'])<span class="only">เฉพาะเครื่องที่เลือก</span>@endif
                                 @unless ($p['on_air'])<span class="sub2">· ยังไม่ถึงเวลา</span>@endunless
                             </div>
@@ -107,6 +122,10 @@
                             <form method="POST" action="{{ route('devices.command', $d) }}">
                                 @csrf <input type="hidden" name="command" value="reload">
                                 <button class="btn btn-sm" type="submit">🔄 โหลดใหม่</button>
+                            </form>
+                            <form method="POST" action="{{ route('devices.command', $d) }}" onsubmit="return confirm('ลบรูป วิดีโอ เพลง และข้อมูลที่กล่องนี้เก็บไว้ แล้วโหลดใหม่จากเซิร์ฟเวอร์?\n(ระหว่างโหลดใหม่ ถ้าเน็ตหลุด จอจะแสดงไม่ได้จนกว่าเน็ตกลับมา)')">
+                                @csrf <input type="hidden" name="command" value="clear">
+                                <button class="btn btn-sm" type="submit" title="ลบไฟล์ที่กล่องเก็บไว้ทั้งหมด แล้วดาวน์โหลดใหม่">🧹 ล้างข้อมูลในกล่อง</button>
                             </form>
                             <form method="POST" action="{{ route('devices.destroy', $d) }}" onsubmit="return confirm('ลบเครื่องนี้ออกจากรายการ?')">
                                 @csrf @method('DELETE')
@@ -140,6 +159,9 @@
                 dot.textContent = d.online ? 'ออนไลน์' : 'ออฟไลน์';
                 row.querySelector('[data-f=seen]').textContent = d.last_seen || '';
                 row.querySelector('[data-f=showing]').textContent = d.showing || '-';
+                var st = row.querySelector('[data-f=storage]');
+                st.textContent = d.storage ? '💾 ' + d.storage : '';
+                st.className = 'sub2' + (d.storage_low ? ' low' : '');
                 row.querySelector('[data-f=ip]').textContent = d.ip || '';
             });
         };

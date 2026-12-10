@@ -255,6 +255,58 @@ class WelcomeDisplayTest extends TestCase
         $this->admin()->get('/admin')->assertSee('/display?slide='.$hidden->id, false);
     }
 
+    public function test_album_slide_channel_play_mode_storage_and_clear(): void
+    {
+        // an album needs at least one file; the title is optional
+        $this->admin()->post('/admin/slides', $this->validPayload(['kind' => 'album', 'title' => '']))
+            ->assertSessionHasErrors('zone_files');
+        $this->admin()->post('/admin/slides', $this->validPayload([
+            'kind' => 'album', 'title' => '', 'channel' => 2,
+            'zones' => [2 => ['seconds' => 5, 'fit' => 'contain']],
+            'zone_files' => [2 => [UploadedFile::fake()->image('a.jpg', 800, 600), UploadedFile::fake()->image('b.jpg', 800, 600)]],
+        ]))->assertSessionHasNoErrors();
+        $this->admin()->post('/admin/slides', $this->validPayload(['title' => 'hello', 'channel' => 1]))->assertSessionHasNoErrors();
+        $this->admin()->post('/admin/slides', $this->validPayload(['title' => 'bad', 'channel' => 12]))->assertSessionHasErrors('channel');
+
+        $album = Slide::where('kind', 'album')->firstOrFail();
+        $this->assertSame('', $album->title);
+        $this->assertSame('อัลบั้ม 2 ไฟล์', $album->label());
+
+        $r = $this->getJson('/api/display?device=tv-box1&free=3221225472&total=8589934592&cache=125829120')->assertOk();
+        $a = collect($r->json('slides'))->firstWhere('kind', 'album');
+        $this->assertSame(2, $a['channel']);
+        $this->assertCount(2, $a['album']['items']);
+        $this->assertSame('contain', $a['album']['fit']);
+        $this->assertSame(5, $a['album']['seconds']);
+        $this->assertSame([], $a['zones']); // the album is not an extra zone
+        $this->assertSame(['mode' => 'loop', 'channel' => null], $r->json('play'));
+
+        // storage reported by the app shows on the devices page
+        $box = Device::where('uid', 'tv-box1')->firstOrFail();
+        $this->assertSame('ว่าง 3 GB / 8 GB · ไฟล์ในเครื่อง 120 MB', $box->storageText());
+        $this->admin()->get('/admin/devices')->assertSee('ว่าง 3 GB / 8 GB')->assertSee('ค้างช่อง 2 · อัลบั้ม 2 ไฟล์');
+
+        // the device's play mode is sent to the TV, and changes the version so the TV re-applies it
+        $v1 = $r->json('version');
+        $this->admin()->put("/admin/devices/{$box->id}", ['name' => 'box', 'play' => 'fixed:2'])->assertSessionHasNoErrors();
+        $r2 = $this->getJson('/api/display?device=tv-box1');
+        $this->assertSame(['mode' => 'fixed', 'channel' => 2], $r2->json('play'));
+        $this->assertNotSame($v1, $r2->json('version'));
+        $this->admin()->put("/admin/devices/{$box->id}", ['play' => 'fixed:0'])->assertSessionHasErrors('play');
+
+        // clear-the-box command reaches the TV once
+        $this->admin()->post("/admin/devices/{$box->id}/command", ['command' => 'clear'])->assertSessionHasNoErrors();
+        $this->assertSame('clear', $this->getJson('/api/display?device=tv-box1')->json('command.name'));
+
+        // removing a file from the album
+        $this->admin()->put("/admin/slides/{$album->id}", $this->validPayload([
+            'kind' => 'album', 'title' => '', 'zones' => [2 => ['remove' => [0]]],
+        ]))->assertSessionHasNoErrors();
+        $this->assertCount(1, $album->fresh()->zones[Slide::ALBUM_ZONE]['items']);
+        $this->admin()->get('/admin')->assertSee('📡 ช่อง 2')->assertSee('อัลบั้ม 1 ไฟล์');
+        $this->admin()->get("/admin/slides/{$album->id}/edit")->assertOk()->assertSee('อัลบั้มรูป / วิดีโอ');
+    }
+
     public function test_slides_can_target_specific_devices(): void
     {
         $lobby = Device::create(['uid' => 'tv-lobby', 'name' => 'lobby']);

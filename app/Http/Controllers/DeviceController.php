@@ -35,6 +35,8 @@ class DeviceController extends Controller
             'last_seen' => $d->last_seen_at?->diffForHumans(),
             'showing' => $d->currentSlide ? ($d->currentSlide->name ?: \Illuminate\Support\Str::limit($d->currentSlide->title, 40)) : null,
             'ip' => $d->ip,
+            'storage' => $d->storageText(),
+            'storage_low' => $d->storageLow(),
         ]);
     }
 
@@ -43,18 +45,27 @@ class DeviceController extends Controller
         $data = $request->validate([
             'name' => 'nullable|string|max:100',
             'orientation' => 'nullable|in:landscape,portrait,portrait-ccw',
+            // loop | shuffle | fixed:<channel 1-9>
+            'play' => ['nullable', 'regex:/^(loop|shuffle|fixed:[1-9])$/'],
         ]);
-        $device->update(['name' => ($data['name'] ?? null) ?: null, 'orientation' => $data['orientation'] ?? null]);
+        $play = explode(':', $data['play'] ?? ($device->play_mode === 'fixed' ? 'fixed:'.$device->play_channel : ($device->play_mode ?: 'loop')));
+        $device->update([
+            'name' => ($data['name'] ?? null) ?: null,
+            'orientation' => $data['orientation'] ?? null,
+            'play_mode' => $play[0],
+            'play_channel' => isset($play[1]) ? (int) $play[1] : null,
+        ]);
 
-        return back()->with('status', 'บันทึกแล้ว — ถ้าเปลี่ยนแนวจอ ทีวีจะหมุนภาพภายใน 5 วินาที');
+        return back()->with('status', 'บันทึกแล้ว — ทีวีจะเปลี่ยนตามภายใน 5 วินาที');
     }
 
     public function command(Request $request, Device $device)
     {
-        $data = $request->validate(['command' => 'required|in:reload,identify']);
+        $data = $request->validate(['command' => 'required|in:reload,identify,clear']);
         $device->update(['command' => $data['command']]);
 
-        $msg = $data['command'] === 'reload' ? 'สั่งโหลดหน้าจอใหม่แล้ว' : 'สั่งแสดงชื่อเครื่องบนจอแล้ว';
+        $msg = ['reload' => 'สั่งโหลดหน้าจอใหม่แล้ว', 'identify' => 'สั่งแสดงชื่อเครื่องบนจอแล้ว',
+            'clear' => 'สั่งล้างข้อมูลในกล่องแล้ว (ไฟล์จะโหลดใหม่จากเซิร์ฟเวอร์)'][$data['command']];
 
         return back()->with('status', $msg.' — เครื่องจะทำภายใน 5 วินาที (ถ้าออนไลน์อยู่)');
     }

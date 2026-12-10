@@ -88,6 +88,7 @@
         <div id="identify"><div><b></b><span></span></div></div>
     </div>
 </div>
+<div id="osd" style="display:none;position:fixed;top:24px;right:28px;z-index:70;padding:10px 22px;border-radius:14px;background:rgba(2,6,23,.78);color:#fde68a;font:600 34px/1.3 Kanit,sans-serif;pointer-events:none"></div>
 <div id="previewBadge" style="display:none;position:fixed;top:10px;left:10px;z-index:60;padding:6px 14px;border-radius:999px;background:rgba(17,24,39,.72);color:#fff;font:600 15px/1.4 Kanit,sans-serif;pointer-events:none"></div>
 <div id="offline">ขาดการเชื่อมต่อเซิร์ฟเวอร์ — แสดงข้อมูลล่าสุด</div>
 <div id="soundHint">🔊 คลิกหรือกดปุ่มใดก็ได้เพื่อเปิดเสียง</div>
@@ -175,7 +176,70 @@
 
     var showToken = 0, shownOnce = false;
 
-    function next() { show(current + 1); }
+    // ---- play mode: loop / shuffle / fixed channel. The server sets the device's mode; the remote's
+    // number keys override it (1-9 = stay on that channel, 0 = shuffle, OK = back to the device's mode).
+    var playConf = { mode: 'loop', channel: null }, playKey = null;
+    var OVERRIDE_KEY = 'wd-play-override';
+    var override = null;
+    try { if (!PREVIEW && !PREVIEW_SLIDE) override = JSON.parse(window.localStorage.getItem(OVERRIDE_KEY) || 'null'); } catch (e) { override = null; }
+    function setOverride(o) {
+        override = o;
+        try { if (!PREVIEW && !PREVIEW_SLIDE) window.localStorage.setItem(OVERRIDE_KEY, JSON.stringify(o)); } catch (e) { /* private mode */ }
+    }
+    function playNow() { return override || playConf; }
+    function channelIndex(ch) {
+        for (var i = 0; i < slides.length; i++) if (+slides[i].channel === +ch) return i;
+        return -1;
+    }
+    function pinnedIndex() { var p = playNow(); return p.mode === 'fixed' ? channelIndex(p.channel) : -1; }
+    function randomIndex(not) {
+        if (elements.length < 2) return 0;
+        var i;
+        do { i = Math.floor(Math.random() * elements.length); } while (i === not);
+        return i;
+    }
+    function startIndex() {
+        var pin = pinnedIndex();
+        if (pin >= 0) return pin;
+        return playNow().mode === 'shuffle' ? randomIndex(-1) : 0;
+    }
+    function next() { show(playNow().mode === 'shuffle' ? randomIndex(current) : current + 1); }
+
+    var osdBox = document.getElementById('osd'), osdTimer = null;
+    function osd(text) {
+        osdBox.textContent = text;
+        osdBox.style.display = 'block';
+        clearTimeout(osdTimer);
+        osdTimer = setTimeout(function () { osdBox.style.display = 'none'; }, 3500);
+    }
+    function modeText(p) {
+        if (p.mode === 'shuffle') return '🔀 สุ่ม';
+        if (p.mode === 'fixed') return '📌 ช่อง ' + p.channel;
+        return '🔁 วนตามลำดับ';
+    }
+    function remoteKey(n) {
+        if (!elements.length) return;
+        if (n === 0) {
+            setOverride({ mode: 'shuffle' });
+            osd('🔀 สุ่ม');
+            show(randomIndex(current));
+            return;
+        }
+        var i = channelIndex(n);
+        if (i < 0) { osd('ไม่มีรายการช่อง ' + n); return; }
+        setOverride({ mode: 'fixed', channel: n });
+        osd('📌 ช่อง ' + n + '  ' + (slides[i].label || ''));
+        show(i);
+    }
+    document.addEventListener('keydown', function (e) {
+        var k = e.key || '';
+        if (/^[0-9]$/.test(k)) remoteKey(+k);
+        else if (k === 'Enter' && override) {
+            setOverride(null);
+            osd(modeText(playConf));
+            show(startIndex());
+        }
+    });
 
     function show(index) {
         clearTimeout(timer);
@@ -185,7 +249,8 @@
         var prev = elements[current];
         current = index % elements.length;
         var el = elements[current], s = slides[current];
-        var many = elements.length > 1;
+        var many = elements.length > 1 && pinnedIndex() < 0; // a pinned channel stays on screen
+        var album = s.kind === 'album';
         applyScreen(effectiveScreen()); // a slide can have its own ticker (or none)
 
         if (prev && prev !== el) {
@@ -194,7 +259,10 @@
         }
         WelcomeRender.activate(el);
 
-        var video = WelcomeRender.startMedia(el, s, { loop: !many || !s.wait_video });
+        var video = WelcomeRender.startMedia(el, s, {
+            loop: !many || !s.wait_video,
+            onAlbumDone: many && album ? function () { if (token === showToken) next(); } : null
+        });
         var waitVideo = !!(video && s.wait_video);
         var m = s.music || {};
         var waitMusic = many && !waitVideo && m.mode === 'own' && !!m.url && !!m.wait;
@@ -205,7 +273,9 @@
         syncMusic(s, !waitMusic, waitMusic ? fallback : null);
 
         if (!many) return;
-        if (waitVideo) {
+        if (album) {
+            timer = setTimeout(next, 30 * 60 * 1000); // the album moves on by itself; this is only a safety net
+        } else if (waitVideo) {
             video.onended = function () { if (token === showToken) next(); };
             video.onerror = fallback;
             timer = setTimeout(next, 30 * 60 * 1000); // safety net if "ended" never fires
@@ -228,7 +298,7 @@
             elements.push(el);
         }
         current = -1;
-        show(0);
+        show(startIndex());
         // let the new slide fade in over the old one, then remove the old ones
         setTimeout(function () {
             for (var j = 0; j < old.length; j++) {
@@ -499,6 +569,9 @@
     function runCommand(cmd) {
         if (cmd.name === 'reload') {
             location.reload();
+        } else if (cmd.name === 'clear') {
+            setOverride(null); // forget the remote's channel choice; the browser re-downloads on reload
+            location.reload();
         } else if (cmd.name === 'identify') {
             identifyBox.getElementsByTagName('b')[0].textContent = cmd.label || '';
             identifyBox.getElementsByTagName('span')[0].textContent = 'IP ' + (cmd.ip || '-') + '  ·  ' + SCREEN
@@ -537,6 +610,12 @@
                 offline.style.display = 'none';
                 try {
                     var data = JSON.parse(xhr.responseText);
+                    var pk = JSON.stringify(data.play || null);
+                    if (pk !== playKey) {
+                        if (playKey !== null) setOverride(null); // the admin changed this device's mode: it wins
+                        playKey = pk;
+                        playConf = data.play || { mode: 'loop', channel: null };
+                    }
                     applyOrientation(data.orientation);
                     applyMusic(data.music);
                     screenConf = data.screen;

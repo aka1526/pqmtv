@@ -18,6 +18,7 @@
     .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; }
     .badge.on { background: #d1fae5; color: var(--ok); }
     .badge.off { background: #f3f4f6; color: var(--muted); }
+    .badge.ch { background: #fef3c7; color: #92400e; }
     .actions { padding: 10px 14px 14px; display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
     .actions form { margin: 0; }
     .empty { padding: 60px 20px; text-align: center; color: var(--muted); }
@@ -75,12 +76,17 @@
             <div class="card slide-card {{ $slide->is_active ? '' : 'off' }}">
                 <div class="thumb wd-viewport" data-orientation="{{ $slide->orientation }}" data-slide='@json($slide->toDisplayArray())'><div class="wd-stage"></div></div>
                 <div class="meta">
-                    <strong title="{{ $slide->title }}">{{ $slide->name ?: \Illuminate\Support\Str::limit(str_replace("\n", ' ', $slide->title), 60) }}</strong>
+                    <strong title="{{ $slide->title }}">{{ $slide->label() }}</strong>
                     <div class="row">
                         @php $state = $slide->is_active ? $slide->scheduleState() : 'hidden'; @endphp
                         <span class="badge {{ $state === 'on' ? 'on' : 'off' }}">{{ ['on' => '● กำลังแสดง', 'waiting' => 'รอเวลา', 'ended' => 'หมดเวลา', 'hidden' => 'ซ่อน'][$state] }}</span>
+                        @if ($slide->channel)<span class="badge ch" title="กดเลข {{ $slide->channel }} บนรีโมท">📡 ช่อง {{ $slide->channel }}</span>@endif
                         <span>ลำดับ {{ $slide->sort_order }}</span>
-                        <span>{{ $slide->duration }} วินาที</span>
+                        @if ($slide->isAlbum())
+                            <span>🖼 อัลบั้ม {{ count(((array) $slide->zones)[\App\Models\Slide::ALBUM_ZONE]['items'] ?? []) }} ไฟล์ (เล่นจนครบ)</span>
+                        @else
+                            <span>{{ $slide->duration }} วินาที</span>
+                        @endif
                         @if ($slide->layout && $slide->layout !== 'full')<span>▦ {{ \App\Models\Slide::LAYOUTS[$slide->layout][0] ?? $slide->layout }}</span>@endif
                         @if ($slide->orientation === 'portrait')<span>▯ แนวตั้ง</span>@elseif ($slide->orientation === 'landscape')<span>▭ แนวนอน</span>@endif
                         @if ($slide->music_mode === 'own' && $slide->music)<span title="{{ $slide->music_name }}">🎵 เพลงเฉพาะ{{ $slide->wait_music ? ' (จนจบ)' : '' }}</span>@elseif ($slide->music_mode === 'off')<span>🔇 ไม่มีเพลง</span>@endif

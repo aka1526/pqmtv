@@ -174,7 +174,9 @@
 
         var rects = zoneRects(s.layout, !!opts.portrait);
         var stageW = opts.portrait ? STAGE_H : STAGE_W;
-        var main = buildMain(s, rects[0][2] / 100 * stageW < 800);
+        // an album slide plays pictures / videos in zone A instead of the welcome message
+        var main = s.kind === 'album' ? buildExtra(s.album) : buildMain(s, rects[0][2] / 100 * stageW < 800);
+        if (s.kind === 'album') main.className += ' wd-album';
         place(main, rects[0]);
         el.appendChild(main);
 
@@ -247,17 +249,22 @@
         if (!cur.getAttribute('src')) cur.setAttribute('src', cur.getAttribute('data-src'));
         cur.className = 'wd-item wd-on';
 
-        function next() { zoneShow(zone, st.idx + 1, mute); }
+        // st.onDone (album slides): called each time the last item finishes, so the slideshow can move on
+        function next() {
+            if (st.onDone && st.idx + 1 >= items.length) { st.onDone(); return; } // the slideshow moves on
+            zoneShow(zone, st.idx + 1, mute);
+        }
+        var single = items.length === 1;
         if (cur.tagName === 'VIDEO') {
             cur.muted = mute || !st.conf.sound;
-            cur.loop = items.length === 1;
+            cur.loop = single && !st.onDone;
             try { cur.currentTime = 0; } catch (e) { /* */ }
             playSafe(cur, !cur.muted);
-            if (items.length > 1) {
+            if (!cur.loop) {
                 cur.onended = next;
                 cur.onerror = function () { st.timer = setTimeout(next, seconds * 1000); };
             }
-        } else if (items.length > 1) {
+        } else if (!single || st.onDone) {
             st.timer = setTimeout(next, seconds * 1000);
         }
     }
@@ -275,7 +282,7 @@
         var zones = el.getElementsByClassName('wd-extra');
         for (var i = 0; i < zones.length; i++) {
             var z = zones[i];
-            if (z._wd) { clearTimeout(z._wd.timer); z._wd.idx = -1; }
+            if (z._wd) { clearTimeout(z._wd.timer); z._wd.idx = -1; z._wd.onDone = null; }
             var vids = z.getElementsByTagName('video');
             for (var j = 0; j < vids.length; j++) {
                 vids[j].onended = vids[j].onerror = null;
@@ -293,11 +300,14 @@
     /**
      * Starts the slide's media: background video (from the beginning) and the extra zones.
      * opts.loop: repeat the background video; opts.mute: force silence (admin preview);
-     * opts.keepVideo: leave an already-playing background video alone (admin preview).
+     * opts.keepVideo: leave an already-playing background video alone (admin preview);
+     * opts.onAlbumDone: album slides call this after their last picture / video.
      * Returns the background <video> element or null.
      */
     function startMedia(el, s, opts) {
         opts = opts || {};
+        var album = el.querySelector('.wd-album');
+        if (album && album._wd) album._wd.onDone = opts.onAlbumDone || null;
         startZones(el, !!opts.mute);
         var v = el.querySelector('.wd-bgvideo');
         if (!v) return null;

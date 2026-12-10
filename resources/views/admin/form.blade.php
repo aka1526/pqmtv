@@ -26,6 +26,7 @@
     .layout { display: grid; grid-template-columns: minmax(380px, 520px) 1fr; gap: 24px; align-items: start; }
     @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } .preview-col { order: -1; position: static !important; } }
     fieldset { border: 0; margin: 0 0 16px; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+    fieldset.kind-box { border: 2px solid #fbcfe8; background: #fff8fc; }
     fieldset.target-box { border: 2px solid #c7d2fe; background: #f8faff; }
     legend { font: 600 16px "Kanit", sans-serif; padding: 0; float: left; width: 100%; margin-bottom: 12px; }
     .f { margin-bottom: 14px; clear: both; }
@@ -64,7 +65,7 @@
     .lay-ico { display: block; position: relative; width: 64px; height: 36px; margin: 0 auto 6px; }
     .lay-ico i { position: absolute; box-sizing: border-box; border: 2px solid #fff; border-radius: 3px; background: #94a3b8; }
     .lay-ico i:first-child { background: var(--brand); }
-    .zone-ed { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 12px; margin-top: 12px; }
+    .zone-ed { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 12px; margin-top: 12px; clear: both; }
     .zone-ed h3 { font: 600 15px "Kanit", sans-serif; margin: 0 0 10px; }
     .items { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
     .items .it { width: 92px; font-size: 12px; text-align: center; }
@@ -88,6 +89,32 @@
 
     <div class="layout">
         <div>
+            @php $kind = old('kind', $slide->kind ?: 'welcome'); @endphp
+            <fieldset class="kind-box">
+                <legend>🎞 ประเภทรายการ</legend>
+                <div class="seg">
+                    @foreach (\App\Models\Slide::KINDS as $kv => $kl)
+                        <label><input type="radio" name="kind" value="{{ $kv }}" @checked($kind === $kv)><span>{{ $kl }}</span></label>
+                    @endforeach
+                </div>
+                <div class="f" style="margin-top:12px">
+                    <label for="channel">📡 เลขช่องบนรีโมท <span class="hint">(กดเลขนี้บนรีโมททีวี = ค้างที่รายการนี้ · กด 0 = สุ่ม · กด OK = กลับไปวนตามปกติ)</span></label>
+                    <select id="channel" name="channel" style="max-width:220px">
+                        <option value="">— ไม่กำหนด —</option>
+                        @for ($ch = 1; $ch <= 9; $ch++)
+                            <option value="{{ $ch }}" @selected((string) old('channel', $slide->channel) === (string) $ch)>ช่อง {{ $ch }}</option>
+                        @endfor
+                    </select>
+                </div>
+            </fieldset>
+
+            <fieldset class="album-only">
+                <legend>🖼 อัลบั้มรูป / วิดีโอ <span class="hint">(เล่นเต็มช่องทีละไฟล์ · รูปขึ้นตามวินาทีที่ตั้ง · วิดีโอเล่นจนจบ)</span></legend>
+                @error('zone_files')<div class="hint" style="color:#b91c1c">{{ $message }}</div>@enderror
+                @include('admin._zone_editor', ['zi' => \App\Models\Slide::ALBUM_ZONE, 'album' => true])
+                <div class="hint" style="margin-top:8px">เมื่อมีหลายรายการ ทีวีจะเล่นอัลบั้มจนครบทุกไฟล์ก่อน แล้วค่อยไปรายการถัดไป · ถ้าค้างช่องไว้ อัลบั้มจะวนไปเรื่อย ๆ</div>
+            </fieldset>
+
             <fieldset class="target-box">
                 <legend>📺 แสดงที่เครื่อง <span class="hint">(ทีวีแต่ละเครื่องแสดงข้อความต่างกันได้)</span></legend>
                 <div class="f" style="margin-bottom:0">
@@ -118,59 +145,7 @@
                 <div class="hint" style="margin-top:6px">ช่องสีน้ำเงิน = ข้อความต้อนรับ (A) · ช่องสีเทา = B, C ใส่รูป/วิดีโอวนเล่น หรือเว็บไซต์ · จอแนวตั้งจะเรียงช่องจากบนลงล่าง</div>
 
                 @for ($zi = 0; $zi < 2; $zi++)
-                    @php $z = array_merge($zoneDefault, $zonesData[$zi] ?? []); $zt = old("zones.$zi.type", $z['type']); @endphp
-                    <div class="zone-ed" data-zone="{{ $zi }}">
-                        <h3>ช่อง {{ $zi === 0 ? 'B' : 'C' }}</h3>
-                        <div class="f">
-                            <div class="seg">
-                                <label><input type="radio" name="zones[{{ $zi }}][type]" value="media" @checked($zt === 'media')><span>🖼 รูป / วิดีโอ (วนเล่น)</span></label>
-                                <label><input type="radio" name="zones[{{ $zi }}][type]" value="web" @checked($zt === 'web')><span>🌐 เว็บไซต์ (URL)</span></label>
-                            </div>
-                        </div>
-                        <div class="z-web" style="{{ $zt === 'web' ? '' : 'display:none' }}">
-                            <div class="f">
-                                <input type="text" name="zones[{{ $zi }}][url]" value="{{ old("zones.$zi.url", $z['url']) }}" placeholder="https://...">
-                                <span class="hint">บางเว็บไม่อนุญาตให้ฝังในหน้าอื่น (จะขึ้นว่าง) — เหมาะกับ Google Slides/Calendar แบบ embed, หน้าเว็บของบริษัทเอง</span>
-                            </div>
-                        </div>
-                        <div class="z-media" style="{{ $zt === 'web' ? 'display:none' : '' }}">
-                            @if (! empty($z['items']))
-                                <div class="items">
-                                    @foreach ($z['items'] as $ii => $item)
-                                        <div class="it">
-                                            @if ($item['kind'] === 'video')
-                                                <div class="vid">🎬</div>
-                                            @else
-                                                <img src="/{{ $item['path'] }}" alt="">
-                                            @endif
-                                            <label><input type="checkbox" name="zones[{{ $zi }}][remove][]" value="{{ $ii }}" data-src="/{{ $item['path'] }}"> ลบ</label>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            @endif
-                            <div class="f">
-                                <label>เพิ่มรูป / วิดีโอ <span class="hint">(เลือกได้หลายไฟล์ · jpg png webp gif mp4)</span></label>
-                                <input type="file" name="zone_files[{{ $zi }}][]" multiple accept="image/*,video/mp4,video/webm,.mp4,.m4v,.webm" class="zone-files" data-zone="{{ $zi }}">
-                            </div>
-                            <div class="cols">
-                                <div class="f">
-                                    <label>รูปละ (วินาที)</label>
-                                    <input type="number" name="zones[{{ $zi }}][seconds]" min="2" max="3600" value="{{ old("zones.$zi.seconds", $z['seconds']) }}">
-                                </div>
-                                <div class="f">
-                                    <label>สีพื้นช่อง</label>
-                                    <div class="color"><input type="color" value="{{ $z['bg'] }}" oninput="this.nextElementSibling.value=this.value.toUpperCase()"><input type="text" name="zones[{{ $zi }}][bg]" value="{{ old("zones.$zi.bg", $z['bg']) }}" maxlength="7"></div>
-                                </div>
-                            </div>
-                            <div class="f" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
-                                <div class="seg">
-                                    <label><input type="radio" name="zones[{{ $zi }}][fit]" value="cover" @checked(old("zones.$zi.fit", $z['fit']) === 'cover')><span>เต็มช่อง</span></label>
-                                    <label><input type="radio" name="zones[{{ $zi }}][fit]" value="contain" @checked(old("zones.$zi.fit", $z['fit']) === 'contain')><span>พอดีรูป</span></label>
-                                </div>
-                                <label class="check" style="font-weight:400"><input type="checkbox" name="zones[{{ $zi }}][sound]" value="1" @checked(old("zones.$zi.sound", $z['sound']))> เปิดเสียงวิดีโอ</label>
-                            </div>
-                        </div>
-                    </div>
+                    @include('admin._zone_editor', ['zi' => $zi, 'album' => false])
                 @endfor
 
                 <div class="f" style="margin-top:14px">
@@ -183,7 +158,7 @@
                 </div>
             </fieldset>
 
-            <fieldset>
+            <fieldset class="welcome-only">
                 <legend>ข้อความ</legend>
                 <div class="f">
                     <label for="title">ข้อความต้อนรับ (หัวเรื่อง) *</label>
@@ -249,7 +224,7 @@
                 </div>
             </fieldset>
 
-            <fieldset>
+            <fieldset class="welcome-only">
                 <legend>พื้นหลัง</legend>
                 <div class="cols">
                     <div class="f">
@@ -418,7 +393,7 @@
                 </div>
             </fieldset>
 
-            <fieldset>
+            <fieldset class="welcome-only">
                 <legend>รูปภาพประกอบ <span class="hint">(โลโก้ / รูปแขก)</span></legend>
                 <div class="f">
                     <div class="upload">
@@ -536,7 +511,7 @@
     };
     var local = { bg_image: null, image: null, bg_video: null };
     var existingZones = @json($existingZoneItems);
-    var localZoneFiles = [[], []];
+    var localZoneFiles = [[], [], []];
     var portraitPreview = @json(($slide->orientation ?? 'any') === 'portrait');
 
     // layout icons
@@ -570,7 +545,7 @@
 
     function syncZoneEditors() {
         var n = zoneCount();
-        var eds = document.querySelectorAll('.zone-ed');
+        var eds = document.querySelectorAll('.zone-ed:not(.album-ed)');
         for (var k = 0; k < eds.length; k++) {
             eds[k].style.display = k < n ? 'block' : 'none';
             var web = val('zones[' + k + '][type]') === 'web';
@@ -619,7 +594,8 @@
             video_sound: lastCheckbox('video_sound'),
             image: local.image || (checked('remove_image') ? null : existing.image),
             image_position: val('image_position'), image_size: val('image_size'),
-            layout: val('layout'), zones: [zoneData(0), zoneData(1)]
+            layout: val('layout'), zones: [zoneData(0), zoneData(1)],
+            kind: val('kind'), album: zoneData(2)
         };
     }
 
@@ -633,7 +609,7 @@
         if (!animate) el.className = el.className.replace(/wd-anim-\S+/, 'wd-anim-none');
 
         // keep running zone players (B/C) when nothing about them changed
-        var zonesKey = JSON.stringify([data.layout, data.zones, portraitPreview]);
+        var zonesKey = JSON.stringify([data.layout, data.zones, data.kind, data.album, portraitPreview]);
         var keepZones = shown && shownZones === zonesKey;
         if (keepZones) {
             var oldExtras = shown.querySelectorAll('.wd-extra'), newExtras = el.querySelectorAll('.wd-extra');
@@ -759,6 +735,18 @@
         own: 'เพลงพื้นหลังรวมจะหยุดชั่วคราว แล้วเล่นเพลงนี้ตั้งแต่ต้นทุกครั้งที่ข้อความนี้ขึ้นจอ (วนซ้ำถ้าเพลงสั้นกว่าเวลาแสดง)',
         off: 'จอเงียบขณะแสดงข้อความนี้ (เสียงวิดีโอยังเล่นได้ถ้าเปิดไว้)'
     };
+    // slide type: an album hides the welcome text / background / picture sections
+    function kindChanged() {
+        var album = val('kind') === 'album';
+        Array.prototype.forEach.call(document.querySelectorAll('.welcome-only'), function (f) { f.style.display = album ? 'none' : ''; });
+        Array.prototype.forEach.call(document.querySelectorAll('.album-only'), function (f) { f.style.display = album ? '' : 'none'; });
+        document.getElementById('title').required = !album;
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('input[name=kind]'), function (r) {
+        r.addEventListener('change', kindChanged);
+    });
+    kindChanged();
+
     function tickerModeChanged() {
         var r = document.querySelector('input[name=ticker_mode]:checked');
         var mode = r ? r.value : 'global';

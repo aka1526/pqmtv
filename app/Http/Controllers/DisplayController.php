@@ -49,6 +49,7 @@ class DisplayController extends Controller
             : Slide::onAirNow($device, $orientation);
         $slides = $onAir->map->toDisplayArray()->values();
         $screen = Setting::screen();
+        $play = Device::playFor($device);
 
         // nothing on air: work out what comes next for the "Coming Soon" screen
         $next = null;
@@ -61,7 +62,7 @@ class DisplayController extends Controller
                 $at = $s->nextStart();
                 if ($at && ($next === null || $at->lt($next))) {
                     $next = $at;
-                    $nextName = $s->name ?: \Illuminate\Support\Str::limit(str_replace("\n", ' ', $s->title), 60);
+                    $nextName = $s->label();
                 }
             }
         }
@@ -79,7 +80,7 @@ class DisplayController extends Controller
         return response()
             ->json([
                 // Changes whenever the on-air set changes: edits, reordering, or a schedule window opening/closing.
-                'version' => md5(json_encode([$slides, $orientation])),
+                'version' => md5(json_encode([$slides, $orientation, $play])),
                 'orientation' => $orientation,
                 'standby' => Setting::standby($next, $nextName),
                 'slides' => $slides,
@@ -87,9 +88,10 @@ class DisplayController extends Controller
                 'music' => Setting::music(),
                 'screen' => $screen,
                 'command' => $command,
+                'play' => $play,
                 'preview' => match (true) {
                     $request->filled('slide') => $previewSlide
-                        ? 'รายการ: '.($previewSlide->name ?: Str::limit(str_replace("\n", ' ', $previewSlide->title), 40))
+                        ? 'รายการ: '.$previewSlide->label()
                         : 'ไม่พบรายการนี้ (หรือยังไม่ได้เข้าสู่ระบบ)',
                     $previewing => $device?->label() ?? 'ไม่พบเครื่องนี้',
                     default => null,
@@ -114,6 +116,13 @@ class DisplayController extends Controller
         }
         $screen = (string) $request->query('screen', '');
 
+        // the TV app reports its storage: free / total bytes and what its media cache uses
+        foreach (['free' => 'storage_free', 'total' => 'storage_total', 'cache' => 'cache_bytes'] as $q => $col) {
+            $n = $request->query($q);
+            if (is_string($n) && ctype_digit($n) && strlen($n) < 16) {
+                $device->{$col} = (int) $n;
+            }
+        }
         $device->fill([
             'ip' => $request->ip(),
             'model' => Str::limit($model, 147),
