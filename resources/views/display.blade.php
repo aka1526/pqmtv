@@ -611,8 +611,10 @@
                 try {
                     var data = JSON.parse(xhr.responseText);
                     var pk = JSON.stringify(data.play || null);
+                    var modeChanged = false;
                     if (pk !== playKey) {
-                        if (playKey !== null) setOverride(null); // the admin changed this device's mode: it wins
+                        modeChanged = playKey !== null;
+                        if (modeChanged) setOverride(null); // the admin changed this device's mode: it wins
                         playKey = pk;
                         playConf = data.play || { mode: 'loop', channel: null };
                     }
@@ -627,6 +629,10 @@
                     if (data.version !== version) {
                         version = data.version;
                         preload(data.slides, function () { apply(data.slides); });
+                    } else if (modeChanged && elements.length) {
+                        // switch now: a pinned slide loops with no timer, so waiting for next() would never come
+                        osd(modeText(playConf));
+                        show(startIndex());
                     }
                 } catch (e) { /* ignore a bad response, try again next poll */ }
             } else {
