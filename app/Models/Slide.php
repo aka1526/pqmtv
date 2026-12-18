@@ -73,6 +73,26 @@ class Slide extends Model
             ->values();
     }
 
+    /**
+     * The admin pinned a device to $channel ("ค้างช่อง N"): that channel's slide goes on screen right away,
+     * even outside its schedule, device targeting or orientation. A switched-off slide ("ปิด") stays off.
+     */
+    public static function withPinnedChannel(\Illuminate\Support\Collection $onAir, ?int $channel): \Illuminate\Support\Collection
+    {
+        if (! $channel || $onAir->contains(fn (Slide $s) => (int) $s->channel === $channel)) {
+            return $onAir;
+        }
+        $pinned = static::pinnedFor($channel);
+
+        return $pinned ? $onAir->push($pinned)->sortBy([['sort_order', 'asc'], ['id', 'asc']])->values() : $onAir;
+    }
+
+    /** First switched-on, non-empty slide on $channel, ignoring schedule / targeting / orientation. */
+    public static function pinnedFor(int $channel): ?Slide
+    {
+        return static::playlist()->where('channel', $channel)->get()->first(fn (Slide $s) => ! $s->isEmptyAlbum());
+    }
+
     /** Device targeting + orientation filter (schedule not included). */
     public function showsOn(?Device $device, string $orientation): bool
     {

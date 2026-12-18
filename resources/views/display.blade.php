@@ -192,6 +192,12 @@
         return -1;
     }
     function pinnedIndex() { var p = playNow(); return p.mode === 'fixed' ? channelIndex(p.channel) : -1; }
+    // the admin pinned a channel that has no slide to show (none on it, switched off, or an empty album)
+    function pinMissing(list) {
+        if (playConf.mode !== 'fixed') return false;
+        for (var i = 0; i < list.length; i++) if (+list[i].channel === +playConf.channel) return false;
+        return true;
+    }
     function randomIndex(not) {
         if (elements.length < 2) return 0;
         var i;
@@ -626,13 +632,12 @@
                     applyPopups(data.popups || []);
                     if (data.command) runCommand(data.command);
                     if (data.preview) { previewBadge.textContent = '👁 ตัวอย่างจอ · ' + data.preview; previewBadge.style.display = 'block'; }
+                    // tell the room what the admin just picked (the version below changes with the mode,
+                    // so the slides are re-applied and the pinned channel comes up by itself)
+                    if (modeChanged) osd(pinMissing(data.slides) ? '📌 ช่อง ' + playConf.channel + ' ยังไม่มีรายการ · เล่นวนตามลำดับ' : modeText(playConf));
                     if (data.version !== version) {
                         version = data.version;
                         preload(data.slides, function () { apply(data.slides); });
-                    } else if (modeChanged && elements.length) {
-                        // switch now: a pinned slide loops with no timer, so waiting for next() would never come
-                        osd(modeText(playConf));
-                        show(startIndex());
                     }
                 } catch (e) { /* ignore a bad response, try again next poll */ }
             } else {

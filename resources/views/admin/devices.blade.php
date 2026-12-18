@@ -19,9 +19,7 @@
     .name-form input { min-width: 160px; flex: 1; }
     .name-form select { width: auto; flex: 1; min-width: 200px; }
     .sub2 { color: var(--muted); font-size: 13px; }
-    .plist { font-size: 14px; min-width: 200px; } .plist div { margin: 2px 0; } .plist .later a { color: var(--muted); } .plist-act { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
     .sub2.low { color: #b91c1c; font-weight: 600; }
-    .plist .only { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: #e0e7ff; color: #3730a3; font-size: 12px; }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .actions form { margin: 0; }
     .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
@@ -56,13 +54,18 @@
     <div class="table-wrap">
         <table>
             <thead>
-            <tr><th>สถานะ</th><th>ชื่อเครื่อง</th><th>รุ่น / IP / จอ</th><th>กำลังแสดง</th><th>ข้อความของเครื่องนี้</th><th>คำสั่ง</th></tr>
+            <tr><th>สถานะ</th><th>ชื่อเครื่อง</th><th>รุ่น / IP / จอ</th><th>กำลังแสดง</th><th>คำสั่ง</th></tr>
             </thead>
             <tbody>
             @php
-                // channel number -> first slide using it (what the remote / "fixed" mode would show)
-                $channelNames = \App\Models\Slide::whereNotNull('channel')->orderBy('sort_order')->orderBy('id')->get()
-                    ->unique('channel')->mapWithKeys(fn ($s) => [$s->channel => $s->channelName(24)]);
+                // channel number -> the slide "ค้างช่อง N" puts on screen: the first switched-on one with content
+                // (pinning ignores schedule, device targeting and orientation). A channel with only switched-off
+                // or empty slides is listed too, marked, because pinning it shows nothing.
+                $channelNames = [];
+                foreach (\App\Models\Slide::whereNotNull('channel')->orderBy('sort_order')->orderBy('id')->get()->groupBy('channel') as $ch => $group) {
+                    $live = $group->first(fn ($s) => $s->is_active && ! $s->isEmptyAlbum());
+                    $channelNames[$ch] = $live ? $live->channelName(24) : $group->first()->channelName(24).' (ปิดอยู่ / ไม่มีไฟล์)';
+                }
             @endphp
             @foreach ($devices as $d)
                 <tr data-id="{{ $d->id }}">
@@ -97,21 +100,6 @@
                         <div class="sub2 {{ $d->storageLow() ? 'low' : '' }}" data-f="storage" title="พื้นที่เก็บข้อมูลของกล่อง (แอปรายงานมาทุก 5 วินาที)">{{ $d->storageText() ? '💾 '.$d->storageText() : '' }}</div>
                     </td>
                     <td data-f="showing">{{ $d->currentSlide ? \Illuminate\Support\Str::limit($d->currentSlide->label(), 40) : '-' }}</td>
-                    <td class="plist">
-                        @forelse ($playlists[$d->id] as $p)
-                            <div class="{{ $p['on_air'] ? '' : 'later' }}" title="{{ $p['on_air'] ? 'กำลังวนแสดง' : 'รอตามตารางเวลา / หมดเวลาแล้ว' }}">
-                                <a href="{{ route('slides.edit', $p['slide']) }}">{{ \Illuminate\Support\Str::limit($p['slide']->label(), 40) }}</a>
-                                @if ($p['only_here'])<span class="only">เฉพาะเครื่องที่เลือก</span>@endif
-                                @unless ($p['on_air'])<span class="sub2">· ยังไม่ถึงเวลา</span>@endunless
-                            </div>
-                        @empty
-                            <span class="sub2">ไม่มี — จอจะขึ้นหน้า Coming Soon</span>
-                        @endforelse
-                        <div class="plist-act">
-                            <a class="btn btn-sm" href="{{ route('slides.create', ['device' => $d->id]) }}">+ เพิ่มข้อความให้เครื่องนี้</a>
-                            <a class="btn btn-sm" href="{{ route('slides.index', ['device' => $d->id]) }}">ดูรายการ</a>
-                        </div>
-                    </td>
                     <td>
                         <div class="actions">
                             <a class="btn btn-sm" href="{{ route('display', ['preview' => $d->id]) }}" target="_blank" rel="noopener" title="ดูหน้าจอที่เครื่องนี้แสดงอยู่ (เปิดดูอย่างเดียว ไม่ลงทะเบียนเป็นเครื่องใหม่)">🖥️ เปิดจอแสดงผล</a>

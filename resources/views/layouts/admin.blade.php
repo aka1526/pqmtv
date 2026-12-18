@@ -26,7 +26,7 @@
             background: none; border: 0; cursor: pointer;
         }
         header.top nav a:hover, header.top nav button:hover { background: rgba(255,255,255,.12); color: #fff; }
-        main { max-width: 1400px; margin: 0 auto; padding: 24px; }
+        main { padding: 24px; } /* full width of the browser on every admin page */
         h1 { font: 600 24px "Kanit", sans-serif; margin: 0 0 4px; }
         .sub { color: var(--muted); margin: 0 0 20px; }
         .flash { background: #ecfdf5; border: 1px solid #a7f3d0; color: var(--ok); padding: 10px 14px; border-radius: var(--radius); margin-bottom: 18px; }

@@ -391,15 +391,8 @@ class WelcomeDisplayTest extends TestCase
         $this->assertSame(['everyone'], $titles('tv-hall'));
         $this->assertSame(['everyone'], collect($this->getJson('/api/display')->json('slides'))->pluck('title')->all());
 
-        // the devices page lists each device's slides: lobby gets both, hall only the shared one
-        $html = $this->admin()->get('/admin/devices')->assertOk()->assertSee('ข้อความของเครื่องนี้')->getContent();
-        $rows = preg_split('/<tr data-id=/', $html);
-        $lobbyRow = collect($rows)->first(fn ($r) => str_starts_with($r, '"'.$lobby->id.'"'));
-        $hallRow = collect($rows)->first(fn ($r) => str_contains($r, 'value="hall"'));
-        $this->assertStringContainsString('lobby only', $lobbyRow);
-        $this->assertStringContainsString('เฉพาะเครื่องที่เลือก', $lobbyRow);
-        $this->assertStringContainsString('everyone', $hallRow);
-        $this->assertStringNotContainsString('lobby only', $hallRow);
+        // the devices page no longer lists each device's slides (that lives on the slide list, filtered by device)
+        $this->admin()->get('/admin/devices')->assertOk()->assertDontSee('ข้อความของเครื่องนี้')->assertDontSee('lobby only');
 
         // slide list filtered by device
         $hall = Device::where('uid', 'tv-hall')->first();
@@ -509,6 +502,43 @@ class WelcomeDisplayTest extends TestCase
         $kept = $slide->zoneFiles()[0];
         $this->admin()->delete("/admin/slides/{$slide->id}");
         $this->assertFileDoesNotExist(public_path($kept));
+    }
+
+    public function test_pinned_channel_shows_at_once_despite_schedule_target_and_orientation(): void
+    {
+        Carbon::setTestNow('2026-12-18 14:00:00');
+        Setting::put('orientation', 'landscape');
+        $other = Device::create(['uid' => 'tv-other', 'name' => 'other']);
+        $base = array_merge($this->validPayload(), ['bg_color2' => null]);
+        Slide::create(array_merge($base, ['title' => 'video', 'channel' => 3]));
+        // channel 1: portrait only, another device only, and not due until next year
+        $welcome = Slide::create(array_merge($base, [
+            'title' => 'welcome', 'name' => 'welcome', 'channel' => 1, 'orientation' => 'portrait',
+            'device_ids' => [$other->id], 'start_at' => '2027-01-01 09:00:00',
+        ]));
+
+        $titles = fn () => collect($this->getJson('/api/display?device=tv-sam')->json('slides'))->pluck('title')->all();
+        $this->assertSame(['video'], $titles());
+        $tv = Device::where('uid', 'tv-sam')->firstOrFail();
+
+        // pin channel 1: it goes on screen now, in playlist order, and the device keeps its own orientation
+        $this->admin()->put("/admin/devices/{$tv->id}", ['name' => 'sam', 'play' => 'fixed:1'])->assertSessionHasNoErrors();
+        $r = $this->getJson('/api/display?device=tv-sam');
+        $this->assertSame(['video', 'welcome'], collect($r->json('slides'))->pluck('title')->all());
+        $this->assertSame('landscape', $r->json('orientation'));
+        $this->assertSame(['video'], collect($this->getJson('/api/display?device=tv-other')->json('slides'))->pluck('title')->all());
+        $this->assertSame(['video', 'welcome'], collect($this->getJson('/api/display?preview='.$tv->id)->json('slides'))->pluck('title')->all());
+
+        // a switched-off slide stays off even when pinned, and the devices page says so
+        $welcome->update(['is_active' => false]);
+        $this->assertSame(['video'], $titles());
+        $this->admin()->get('/admin/devices')->assertSee('ค้างช่อง 1: welcome (ปิดอยู่ / ไม่มีไฟล์)')->assertSee('ค้างช่อง 2: (ยังไม่มีรายการ)');
+
+        // back to loop: the pinned slide's own rules apply again
+        $welcome->update(['is_active' => true]);
+        $this->assertSame(['video', 'welcome'], $titles());
+        $this->admin()->put("/admin/devices/{$tv->id}", ['play' => 'loop'])->assertSessionHasNoErrors();
+        $this->assertSame(['video'], $titles());
     }
 
     public function test_orientation_default_device_override_and_slide_filter(): void

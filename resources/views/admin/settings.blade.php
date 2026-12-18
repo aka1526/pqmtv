@@ -10,7 +10,6 @@
 
 @push('head')
 <style>
-    .wrap { max-width: 720px; }
     fieldset { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; padding: 20px; margin: 0 0 16px; }
     legend { font: 600 17px "Kanit", sans-serif; float: left; width: 100%; padding: 0; margin-bottom: 4px; }
     legend + .hint { display: block; clear: both; margin-bottom: 14px; }

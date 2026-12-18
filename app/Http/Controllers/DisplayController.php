@@ -47,9 +47,12 @@ class DisplayController extends Controller
         $onAir = $request->filled('slide')
             ? collect($previewSlide ? [$previewSlide] : [])
             : Slide::onAirNow($device, $orientation);
+        $play = Device::playFor($device);
+        if ($play['mode'] === 'fixed' && ! $request->filled('slide')) {
+            $onAir = Slide::withPinnedChannel($onAir, $play['channel']);
+        }
         $slides = $onAir->map->toDisplayArray()->values();
         $screen = Setting::screen();
-        $play = Device::playFor($device);
 
         // nothing on air: work out what comes next for the "Coming Soon" screen
         $next = null;
