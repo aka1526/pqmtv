@@ -54,48 +54,70 @@
     </style>
     @stack('head')
     <style>
-        /* ---- Colour theme: after the page styles so it applies to every admin page ---- */
-        :root { --brand: #4f46e5; --brand-2: #7c3aed; --pink: #db2777; --bg: #f5f6fb; --line: #e4e7f2; }
-        body {
-            background:
-                radial-gradient(1100px 420px at 8% -8%, #e0e7ff 0, transparent 60%),
-                radial-gradient(900px 380px at 96% -6%, #fce7f3 0, transparent 55%),
-                var(--bg);
-            min-height: 100vh;
+        /* ---- Colour theme: after the page styles so it applies to every admin page.
+           Flat colours only (no gradients): white surfaces, one violet accent, dark ink. ---- */
+        :root {
+            --brand: #6a3de8; --brand-dark: #5529cf; --brand-soft: #ece7fd; --brand-line: #d9cdfb;
+            --ink: #17132e; --muted: #625d7c; --bg: #f6f4fc; --line: #e6e2f3; --night: #1d1442;
+            --danger: #dc2648; --ok: #0b7a43; --radius: 16px;
         }
+        ::selection { background: var(--brand); color: #fff; }
+        body { background: var(--bg); min-height: 100vh; color: var(--ink); }
         a { color: var(--brand); }
-        header.top {
-            background: linear-gradient(100deg, #3730a3 0%, #6d28d9 55%, #be185d 100%);
-            box-shadow: 0 8px 24px -14px rgba(76, 29, 149, .8);
+
+        header.top { height: 66px; background: #fff; color: var(--ink); border-bottom: 1px solid var(--line); }
+        header.top .brand { color: var(--ink); font: 600 20px "Kanit", sans-serif; display: flex; align-items: center; gap: 10px; }
+        header.top .brand::before { content: ""; width: 30px; height: 30px; border-radius: 9px; background: var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='12' rx='2.5'/%3E%3Cpath d='M8 21h8M12 17v4'/%3E%3C/svg%3E") center / 18px no-repeat; }
+        header.top nav { gap: 8px; }
+        header.top nav a, header.top nav button { color: var(--muted); border-radius: 99px; padding: 9px 18px; font: 600 15px "Prompt", "Sarabun", sans-serif; transition: background .15s, color .15s; }
+        header.top nav a:hover, header.top nav button:hover { background: var(--brand-soft); color: var(--brand-dark); }
+        header.top nav a.active { background: var(--brand); color: #fff; box-shadow: 0 10px 20px -10px rgba(106, 61, 232, .8); }
+        header.top nav button { border: 1px solid var(--line); }
+
+        h1 { font-size: 28px; color: var(--ink); display: inline-block; }
+        .sub, .hint { color: var(--muted); }
+
+        .btn {
+            border: 1px solid #d9d4ea; border-radius: 99px; background: #fff; color: var(--ink); font-weight: 600;
+            transition: transform .15s, box-shadow .15s, border-color .15s, background .15s, color .15s;
         }
-        header.top nav a { color: #e0e7ff; }
-        header.top nav a.active { background: rgba(255, 255, 255, .2); color: #fff; font-weight: 600; box-shadow: inset 0 -3px 0 #fde68a; }
-        h1 {
-            background: linear-gradient(90deg, #3730a3, #7c3aed 55%, #db2777);
-            -webkit-background-clip: text; background-clip: text; color: transparent; display: inline-block;
-        }
-        .btn:hover { border-color: #a5b4fc; color: #3730a3; }
-        .btn-primary { background: linear-gradient(135deg, #4f46e5, #7c3aed); border-color: transparent; color: #fff; box-shadow: 0 8px 18px -10px rgba(79, 70, 229, .9); }
-        .btn-primary:hover { background: linear-gradient(135deg, #4338ca, #6d28d9); border-color: transparent; color: #fff; }
+        .btn:hover { border-color: var(--brand); color: var(--brand-dark); background: #fff; transform: translateY(-1px); box-shadow: 0 8px 16px -12px rgba(106, 61, 232, .9); }
+        .btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 12px 22px -12px rgba(106, 61, 232, .95); }
+        .btn-primary:hover { background: var(--brand-dark); border-color: var(--brand-dark); color: #fff; }
         .btn-danger, .btn-danger:hover { color: var(--danger); }
-        .btn-danger:hover { border-color: #fca5a5; background: #fef2f2; }
-        .card, fieldset { border-color: var(--line); box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 12px 30px -20px rgba(79, 70, 229, .45); }
-        fieldset { border-top: 4px solid #818cf8; }
-        fieldset:nth-of-type(6n+2) { border-top-color: #c084fc; }
-        fieldset:nth-of-type(6n+3) { border-top-color: #f472b6; }
-        fieldset:nth-of-type(6n+4) { border-top-color: #fb923c; }
-        fieldset:nth-of-type(6n+5) { border-top-color: #2dd4bf; }
-        fieldset:nth-of-type(6n+6) { border-top-color: #60a5fa; }
-        legend { color: #4338ca; }
-        .seg input:checked + span { background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; }
-        th { background: linear-gradient(90deg, #eef2ff, #f5f3ff); color: #4338ca; }
-        tbody tr:hover td { background: #fafaff; }
-        .flash { background: linear-gradient(90deg, #ecfdf5, #f0fdfa); border-color: #99f6e4; color: #0f766e; }
-        input:focus, textarea:focus, select:focus { outline: 2px solid #c4b5fd; border-color: #8b5cf6; }
-        input[type=checkbox], input[type=radio], input[type=range] { accent-color: #7c3aed; }
-        .tv-info code { background: #ede9fe; color: #6d28d9; }
-        .badge.on { background: #dcfce7; color: #15803d; }
-        .plist .only { background: #ede9fe; color: #6d28d9; }
+        .btn-danger:hover { border-color: var(--danger); background: #fff1f3; box-shadow: none; }
+
+        .card, fieldset { border-color: var(--line); border-radius: 18px; box-shadow: 0 1px 2px rgba(23, 19, 46, .04), 0 16px 32px -26px rgba(23, 19, 46, .45); }
+        fieldset.kind-box, fieldset.target-box { border: 2px solid var(--brand-line); background: #faf8ff; }
+        legend { color: var(--ink); }
+        legend::before { content: ""; display: inline-block; width: 6px; height: 16px; margin-right: 9px; border-radius: 3px; background: var(--brand); vertical-align: -2px; }
+
+        /* slide list */
+        .slide-card { transition: transform .18s, box-shadow .18s, border-color .18s; }
+        .slide-card:hover { transform: translateY(-4px); border-color: var(--brand); box-shadow: 0 24px 40px -26px rgba(106, 61, 232, .75); }
+        .slide-card .meta strong { font: 600 17px "Kanit", sans-serif; color: var(--ink); margin-bottom: 4px; }
+        .badge { padding: 2px 10px; }
+        .badge.on { background: #dff7e8; color: var(--ok); }
+        .badge.off { background: #eeecf5; color: var(--muted); }
+        .badge.ch { background: var(--brand-soft); color: var(--brand-dark); }
+        .tv-info { background: var(--night); border-color: var(--night); color: #fff; }
+        .tv-info code { background: #fff; color: var(--brand-dark); border-radius: 99px; padding: 3px 12px; font-weight: 600; }
+        .tv-info .hint { color: #c9c2ea; }
+        .tv-info a { color: #fff; }
+        .plist .only { background: var(--brand-soft); color: var(--brand-dark); }
+
+        .seg { border: 1px solid #d9d4ea; border-radius: 12px; background: #fff; }
+        .seg span { border-left-color: #d9d4ea; transition: background .15s, color .15s; }
+        .seg label:hover span { background: var(--brand-soft); }
+        .seg input:checked + span, .seg label:hover input:checked + span { background: var(--brand); color: #fff; }
+        th { background: #f1eefb; color: var(--muted); }
+        tbody tr:hover td { background: #fbfaff; }
+        .flash { background: #dff7e8; border-color: #a9e6c1; color: var(--ok); font-weight: 600; border-radius: 14px; }
+        .errors { background: #fff1f3; border-color: #fbc5cf; border-radius: 14px; }
+        input[type=text], input[type=number], input[type=password], textarea, select { border: 1px solid #d9d4ea; border-radius: 12px; }
+        input:focus, textarea:focus, select:focus { outline: 3px solid rgba(106, 61, 232, .22); border-color: var(--brand); }
+        input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--brand); }
+        @media (prefers-reduced-motion: reduce) { .btn, .slide-card { transition: none; } }
     </style>
 </head>
 <body>
