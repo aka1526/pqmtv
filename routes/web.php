@@ -26,6 +26,7 @@ Route::middleware('admin')->group(function () {
     Route::put('/admin/slides/{slide}', [SlideController::class, 'update'])->name('slides.update');
     Route::delete('/admin/slides/{slide}', [SlideController::class, 'destroy'])->name('slides.destroy');
     Route::post('/admin/slides/{slide}/toggle', [SlideController::class, 'toggle'])->name('slides.toggle');
+    Route::post('/admin/slides/{slide}/orientation', [SlideController::class, 'orientation'])->name('slides.orientation');
     Route::post('/admin/slides/{slide}/duplicate', [SlideController::class, 'duplicate'])->name('slides.duplicate');
     Route::get('/admin/settings', [SettingsController::class, 'edit'])->name('settings.edit');
     Route::put('/admin/settings', [SettingsController::class, 'update'])->name('settings.update');

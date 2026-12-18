@@ -110,6 +110,18 @@ class SlideController extends Controller
         return back()->with('status', $slide->is_active ? 'เปิดแสดงบนจอแล้ว' : 'ซ่อนจากจอแล้ว');
     }
 
+    /**
+     * The landscape / portrait buttons above the preview (and the orientation picker) on the edit form:
+     * saves just this, so the TV turns within one poll without pressing "บันทึก".
+     */
+    public function orientation(Request $request, Slide $slide)
+    {
+        $data = $request->validate(['orientation' => 'required|in:any,landscape,portrait']);
+        $slide->update($data);
+
+        return response()->json(['orientation' => $slide->displayOrientation()]);
+    }
+
     public function duplicate(Slide $slide)
     {
         $copy = $slide->replicate();

@@ -54,6 +54,9 @@ class WelcomeDisplayTest extends TestCase
     public function test_admin_pages_require_login(): void
     {
         $this->get('/admin')->assertRedirect('/login');
+        $slide = Slide::create(array_merge($this->validPayload(), ['bg_color2' => null]));
+        $this->post("/admin/slides/{$slide->id}/orientation", ['orientation' => 'portrait'])->assertRedirect('/login');
+        $this->assertNotSame('portrait', $slide->fresh()->orientation);
         $this->post('/login', ['password' => 'wrong'])->assertSessionHasErrors('password');
         $this->post('/login', ['password' => 'secret'])->assertRedirect('/admin');
         $this->get('/admin')->assertOk();
@@ -580,6 +583,18 @@ class WelcomeDisplayTest extends TestCase
         Setting::put('orientation', 'portrait');
         $this->assertSame('portrait', $this->getJson('/api/display')->json('orientation'));
 
+        // the landscape / portrait buttons above the preview save the slide's orientation at once
+        $any = Slide::where('title', 'any')->firstOrFail();
+        $this->admin()->postJson("/admin/slides/{$any->id}/orientation", ['orientation' => 'portrait'])
+            ->assertOk()->assertExactJson(['orientation' => 'portrait']);
+        $this->assertSame('portrait', $any->fresh()->orientation);
+        $this->assertSame('portrait', $plan('?device=tv-1')['any']);
+        $this->admin()->postJson("/admin/slides/{$any->id}/orientation", ['orientation' => 'sideways'])->assertStatus(422);
+        $this->admin()->postJson("/admin/slides/{$any->id}/orientation", ['orientation' => 'any'])->assertOk();
+        $this->admin()->get("/admin/slides/{$any->id}/edit")->assertSee('\\/admin\\/slides\\/'.$any->id.'\\/orientation', false)
+            ->assertSee('เปลี่ยนแนวของรายการนี้บนทีวีทันที');
+        $this->admin()->get('/admin/slides/create')->assertSee('มีผลเมื่อกดบันทึก');
+
         // the edit form says what the setting does
         $this->admin()->get('/admin/slides/'.Slide::where('title', 'port')->value('id').'/edit')
             ->assertOk()->assertSee('แนวการแสดงของรายการนี้')->assertSee('แนวตั้งเสมอ (หมุนภาพ)');
@@ -632,6 +647,18 @@ class WelcomeDisplayTest extends TestCase
 
         $m = $this->getJson('/api/display')->json('slides.0.music');
         $this->assertSame(['mode' => 'own', 'url' => '/uploads/music/zz%20test%20march.mp3', 'volume' => 55, 'wait' => true], $m);
+
+        // the form offers "loop the song" or "move on when it ends"
+        $this->admin()->get("/admin/slides/{$slide->id}/edit")->assertOk()
+            ->assertSee('เล่นวนซ้ำ')->assertSee('name="wait_music" value="1" checked', false);
+        $this->admin()->put("/admin/slides/{$slide->id}", $this->validPayload([
+            'music_mode' => 'own', 'music_library' => $slide->music, 'wait_music' => 0,
+        ]))->assertSessionHasNoErrors();
+        $this->assertFalse($this->getJson('/api/display')->json('slides.0.music.wait'));
+        $this->admin()->get("/admin/slides/{$slide->id}/edit")->assertSee('name="wait_music" value="0" checked', false);
+        $this->admin()->put("/admin/slides/{$slide->id}", $this->validPayload([
+            'music_mode' => 'own', 'music_library' => $slide->music, 'wait_music' => 1,
+        ]))->assertSessionHasNoErrors();
 
         // wrong file type / song not in the library
         $this->admin()->put("/admin/slides/{$slide->id}", $this->validPayload([

@@ -528,6 +528,11 @@
             if (slideMusicUrl !== m.url) { slideMusic.src = m.url; slideMusicUrl = m.url; }
             else { try { slideMusic.currentTime = 0; } catch (e) { /* not loaded yet */ } }
             slideMusic.loop = loop !== false;
+            // some TV browsers ignore "loop": start the song again ourselves when it ends
+            if (slideMusic.loop) slideMusic.onended = function () {
+                try { slideMusic.currentTime = 0; } catch (e) { /* not seekable */ }
+                playSlideMusic();
+            };
             slideMusicVol = m.volume == null ? 80 : m.volume;
             slideMusic.volume = slideMusicVolume();
             if (!(standbyConf && standbyConf.mode === 'black')) playSlideMusic(onBlocked);

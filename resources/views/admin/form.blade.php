@@ -395,8 +395,12 @@
                         <div class="range"><input type="range" min="0" max="100" data-sync="music_volume" value="{{ $v('music_volume') ?? 80 }}"><input type="number" id="music_volume" name="music_volume" min="0" max="100" value="{{ $v('music_volume') ?? 80 }}"></div>
                     </div>
                     <div class="f">
-                        <input type="hidden" name="wait_music" value="0">
-                        <label class="check" style="font-weight:400"><input type="checkbox" name="wait_music" value="1" @checked($v('wait_music'))> แสดงจนเพลงจบ <span class="hint">(แทน "แสดงนาน" เมื่อมีหลายรายการวนกัน)</span></label>
+                        <label>เมื่อเพลงจบ</label>
+                        <div class="seg">
+                            <label><input type="radio" name="wait_music" value="0" @checked(! $v('wait_music'))><span>🔁 เล่นวนซ้ำ</span></label>
+                            <label><input type="radio" name="wait_music" value="1" @checked($v('wait_music'))><span>⏭ ไปรายการถัดไป</span></label>
+                        </div>
+                        <div class="hint" style="margin-top:6px">🔁 เล่นวนซ้ำ = เพลงเล่นวนไปตลอดเวลาที่รายการนี้อยู่บนจอ · ⏭ ไปรายการถัดไป = แสดงจนเพลงจบแล้วเปลี่ยนรายการ (ใช้แทน "แสดงนาน") — ถ้ามีรายการเดียวหรือทีวีปักหมุดช่องนี้ไว้ เพลงจะเล่นวนเสมอ</div>
                     </div>
                 </div>
             </fieldset>
@@ -540,6 +544,7 @@
                     <button type="button" class="btn btn-sm" id="replay">▶ เล่นเอฟเฟกต์</button>
                 </span>
             </div>
+            <div class="hint" id="pvStatus" style="margin:-4px 0 8px;min-height:1.2em">ปุ่ม ▭ แนวนอน / ▯ แนวตั้ง {{ $slide->exists ? 'เปลี่ยนแนวของรายการนี้บนทีวีทันที' : 'เลือกแนวของรายการนี้ (มีผลเมื่อกดบันทึก)' }}</div>
             <div class="preview wd-viewport" id="preview"><div class="wd-stage" id="previewStage"></div></div>
             <div class="savebar">
                 <button type="submit" class="btn btn-primary">💾 บันทึก</button>
@@ -784,7 +789,7 @@
     var musicPlayer = document.getElementById('musicPlayer'), localMusic = null;
     var MUSIC_HINTS = {
         global: 'เล่นเพลงพื้นหลังที่ตั้งไว้ในหน้า "ตั้งค่าหน้าจอ" (ถ้ามี)',
-        own: 'เพลงพื้นหลังรวมจะหยุดชั่วคราว แล้วเล่นเพลงนี้ตั้งแต่ต้นทุกครั้งที่ข้อความนี้ขึ้นจอ (วนซ้ำถ้าเพลงสั้นกว่าเวลาแสดง)',
+        own: 'เพลงพื้นหลังรวมจะหยุดชั่วคราว แล้วเล่นเพลงนี้ตั้งแต่ต้นทุกครั้งที่ข้อความนี้ขึ้นจอ',
         off: 'จอเงียบขณะแสดงข้อความนี้ (เสียงวิดีโอยังเล่นได้ถ้าเปิดไว้)'
     };
     // slide type: an album hides the welcome text / background / picture sections
@@ -904,11 +909,32 @@
     document.getElementById('replay').addEventListener('click', function () { render(true); });
     var pvLand = document.getElementById('pvLand'), pvPort = document.getElementById('pvPort');
     (portraitPreview ? pvPort : pvLand).checked = true;
-    pvLand.addEventListener('change', function () { portraitPreview = false; render(true); });
-    pvPort.addEventListener('change', function () { portraitPreview = true; render(true); });
-    document.getElementById('orientation').addEventListener('change', function () {
+    // The preview buttons are also the slide's orientation: they set the picker below and, for a saved
+    // slide, store it at once so the TV turns with the preview (no need to press "บันทึก").
+    var orientSel = document.getElementById('orientation'), pvStatus = document.getElementById('pvStatus');
+    var orientUrl = @json($slide->exists ? route('slides.orientation', $slide) : null);
+    function saveOrientation() {
+        if (!orientUrl) { pvStatus.textContent = 'เลือกแนวแล้ว — มีผลบนทีวีเมื่อกดบันทึก'; return; }
+        pvStatus.textContent = 'กำลังส่งแนวใหม่ไปที่ทีวี...';
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', orientUrl, true);
+        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.setRequestHeader('X-CSRF-TOKEN', form.querySelector('input[name=_token]').value);
+        xhr.onload = function () {
+            pvStatus.textContent = xhr.status === 200
+                ? '✓ บันทึกแนวแล้ว — ทีวีจะหมุนตามภายใน 5 วินาที'
+                : 'บันทึกแนวไม่สำเร็จ (' + xhr.status + ') — ลองกดบันทึกด้านล่างแทน';
+        };
+        xhr.onerror = function () { pvStatus.textContent = 'บันทึกแนวไม่สำเร็จ — ตรวจการเชื่อมต่อ'; };
+        xhr.send('orientation=' + encodeURIComponent(orientSel.value));
+    }
+    pvLand.addEventListener('change', function () { portraitPreview = false; orientSel.value = 'landscape'; render(true); saveOrientation(); });
+    pvPort.addEventListener('change', function () { portraitPreview = true; orientSel.value = 'portrait'; render(true); saveOrientation(); });
+    orientSel.addEventListener('change', function () {
         if (this.value === 'portrait') { portraitPreview = true; pvPort.checked = true; }
         if (this.value === 'landscape') { portraitPreview = false; pvLand.checked = true; }
+        saveOrientation();
     });
     window.addEventListener('resize', function () { WelcomeRender.fitStage(viewport, stage); });
     render(true);
