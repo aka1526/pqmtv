@@ -559,6 +559,19 @@ class WelcomeDisplayTest extends TestCase
         $this->assertSame('portrait-ccw', $this->getJson('/api/display?device=tv-1')->json('orientation'));
         $this->assertSame(['any', 'port'], $titles('?device=tv-1'));
 
+        // P+ / P- on the remote: the TV turns itself, the server remembers it and filters the slides for it
+        $r = $this->getJson('/api/display?device=tv-1&set_orient=landscape');
+        $this->assertSame('landscape', $r->json('orientation'));
+        $this->assertSame(['any', 'land'], collect($r->json('slides'))->pluck('title')->all());
+        $this->assertSame('landscape', $dev->fresh()->orientation);
+        $this->assertSame('landscape', $this->getJson('/api/display?device=tv-1')->json('orientation')); // it stays
+        $this->getJson('/api/display?device=tv-1&set_orient=upside-down'); // unknown values are ignored
+        $this->assertSame('landscape', $dev->fresh()->orientation);
+        $this->getJson('/api/display?preview='.$dev->id.'&set_orient=portrait'); // a preview never changes the device
+        $this->assertSame('landscape', $dev->fresh()->orientation);
+        $this->getJson('/api/display?device=tv-1&set_orient=portrait-ccw');
+        $this->assertSame(['any', 'port'], $titles('?device=tv-1'));
+
         // preview override for a plain browser + global default
         $this->assertSame(['any', 'port'], $titles('?orient=portrait'));
         Setting::put('orientation', 'portrait');

@@ -126,6 +126,11 @@ class DisplayController extends Controller
                 $device->{$col} = (int) $n;
             }
         }
+        // P+ / P- on the remote turned the screen: remember it, exactly as if the devices page had set it
+        $turn = (string) $request->query('set_orient', '');
+        if (array_key_exists($turn, Device::ORIENTATIONS)) {
+            $device->orientation = $turn;
+        }
         $device->fill([
             'ip' => $request->ip(),
             'model' => Str::limit($model, 147),

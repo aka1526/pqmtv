@@ -237,9 +237,47 @@
         osd('📌 ช่อง ' + n + '  ' + (slides[i].label || ''));
         show(i);
     }
+    // ---- Return (or P+ / P-) on the remote, PageUp / PageDown on a keyboard, turn the screen:
+    // landscape -> portrait -> portrait-ccw -> ... The choice is saved on the server (set_orient), so it
+    // survives a restart, the slides are filtered for the new orientation, and the devices page shows it.
+    var TURNS = ['landscape', 'portrait', 'portrait-ccw'];
+    var TURN_TEXT = { landscape: '🖥 แนวนอน', portrait: '↻ แนวตั้ง (หมุนตามเข็ม)', 'portrait-ccw': '↺ แนวตั้ง (หมุนทวนเข็ม)' };
+    var pendingOrient = null; // picked on the remote, not yet confirmed by the server
+    function turnScreen(step) {
+        if (PREVIEW || PREVIEW_SLIDE || ORIENT || !DEVICE) return; // previews never change a device
+        var i = TURNS.indexOf(orientation);
+        var o = TURNS[((i < 0 ? 0 : i) + step + TURNS.length) % TURNS.length];
+        pendingOrient = o;
+        applyOrientation(o);
+        osd(TURN_TEXT[o]);
+        pollNow();
+    }
+    // ---- Play/Pause on the remote: on to the next slide now, back to the first after the last
+    function nextSlide() {
+        if (!elements.length) return;
+        if (elements.length < 2) { osd('มีรายการเดียว'); return; }
+        var i = (current + 1) % elements.length;
+        osd('⏭ ' + (i + 1) + '/' + elements.length + '  ' + (slides[i].label || ''));
+        show(i);
+    }
+    // Samsung (Tizen) only delivers these keys to a page that asks for them
+    try {
+        var tvKeys = window.tizen && window.tizen.tvinputdevice;
+        if (tvKeys) {
+            var wanted = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaTrackNext', 'ChannelUp', 'ChannelDown',
+                '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+            for (var w = 0; w < wanted.length; w++) { try { tvKeys.registerKey(wanted[w]); } catch (e1) { /* not on this model */ } }
+        }
+    } catch (e0) { /* not a Samsung TV */ }
+
     document.addEventListener('keydown', function (e) {
-        var k = e.key || '';
+        var k = e.key || '', kc = e.keyCode || 0;
+        if (!/^[0-9]$/.test(k) && kc >= 48 && kc <= 57) k = String(kc - 48); // remotes that only send a key code
         if (/^[0-9]$/.test(k)) remoteKey(+k);
+        // Samsung key codes: 10252 play/pause, 415 play, 19 pause, 10233 next track, 10009 return, 427 / 428 P+ / P-
+        else if (k === 'MediaPlayPause' || k === 'MediaTrackNext' || kc === 10252 || kc === 415 || kc === 19 || kc === 10233) { e.preventDefault(); nextSlide(); }
+        else if (kc === 10009 || k === 'ChannelUp' || k === 'PageUp' || kc === 427 || kc === 33) { e.preventDefault(); turnScreen(1); }
+        else if (k === 'ChannelDown' || k === 'PageDown' || kc === 428 || kc === 34) { e.preventDefault(); turnScreen(-1); }
         else if (k === 'Enter' && override) {
             setOverride(null);
             osd(modeText(playConf));
@@ -600,13 +638,23 @@
     document.addEventListener('click', unlock);
     document.addEventListener('keydown', unlock);
 
+    var pollTimer = null, pollBusy = false, pollSoon = false;
+    function pollNow() { // don't wait for the 5 s tick (a key on the remote changed something)
+        if (pollBusy) { pollSoon = true; return; }
+        clearTimeout(pollTimer);
+        poll();
+    }
+
     function poll() {
+        pollBusy = true;
+        var sentOrient = pendingOrient;
         var xhr = new XMLHttpRequest();
         var showing = current >= 0 && slides[current] ? slides[current].id : '';
         var qs = (PREVIEW_SLIDE ? '?slide=' + PREVIEW_SLIDE : PREVIEW ? '?preview=' + PREVIEW
             : '?device=' + encodeURIComponent(DEVICE)) + '&screen=' + SCREEN + '&showing=' + showing
             + (MODEL ? '&model=' + encodeURIComponent(MODEL) : '')
             + (ORIENT ? '&orient=' + encodeURIComponent(ORIENT) : '')
+            + (sentOrient ? '&set_orient=' + sentOrient : '')
             + '&t=' + new Date().getTime();
         xhr.open('GET', DATA_URL + qs, true);
         xhr.timeout = 10000;
@@ -624,7 +672,9 @@
                         playKey = pk;
                         playConf = data.play || { mode: 'loop', channel: null };
                     }
-                    applyOrientation(data.orientation);
+                    // the turn picked on the remote is on its way: an older answer must not turn the screen back
+                    if (sentOrient && pendingOrient === sentOrient) pendingOrient = null;
+                    if (!pendingOrient) applyOrientation(data.orientation);
                     applyMusic(data.music);
                     screenConf = data.screen;
                     applyScreen(effectiveScreen());
@@ -643,7 +693,9 @@
             } else {
                 offline.style.display = 'block';
             }
-            setTimeout(poll, POLL_MS);
+            pollBusy = false;
+            pollTimer = setTimeout(poll, pollSoon ? 0 : POLL_MS);
+            pollSoon = false;
         };
         xhr.send();
     }
