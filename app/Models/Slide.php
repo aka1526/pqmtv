@@ -63,19 +63,19 @@ class Slide extends Model
         return $query->where('is_active', true)->orderBy('sort_order')->orderBy('id');
     }
 
-    /** Active slides whose schedule, device targeting and orientation allow them on screen right now. */
-    public static function onAirNow(?Device $device = null, string $orientation = 'landscape'): \Illuminate\Support\Collection
+    /** Active slides whose schedule and device targeting allow them on screen right now. */
+    public static function onAirNow(?Device $device = null): \Illuminate\Support\Collection
     {
         $now = now();
 
         return static::playlist()->get()
-            ->filter(fn (Slide $s) => $s->scheduleState($now) === 'on' && $s->showsOn($device, $orientation) && ! $s->isEmptyAlbum())
+            ->filter(fn (Slide $s) => $s->scheduleState($now) === 'on' && $s->showsOn($device) && ! $s->isEmptyAlbum())
             ->values();
     }
 
     /**
      * The admin pinned a device to $channel ("ค้างช่อง N"): that channel's slide goes on screen right away,
-     * even outside its schedule, device targeting or orientation. A switched-off slide ("ปิด") stays off.
+     * even outside its schedule or device targeting. A switched-off slide ("ปิด") stays off.
      */
     public static function withPinnedChannel(\Illuminate\Support\Collection $onAir, ?int $channel): \Illuminate\Support\Collection
     {
@@ -87,19 +87,25 @@ class Slide extends Model
         return $pinned ? $onAir->push($pinned)->sortBy([['sort_order', 'asc'], ['id', 'asc']])->values() : $onAir;
     }
 
-    /** First switched-on, non-empty slide on $channel, ignoring schedule / targeting / orientation. */
+    /** First switched-on, non-empty slide on $channel, ignoring schedule / targeting. */
     public static function pinnedFor(int $channel): ?Slide
     {
         return static::playlist()->where('channel', $channel)->get()->first(fn (Slide $s) => ! $s->isEmptyAlbum());
     }
 
-    /** Device targeting + orientation filter (schedule not included). */
-    public function showsOn(?Device $device, string $orientation): bool
+    /**
+     * Device targeting (schedule not included). The slide's orientation is not a filter: every TV gets the
+     * slide and turns its picture to the slide's orientation while it is on screen (see displayOrientation()).
+     */
+    public function showsOn(?Device $device): bool
     {
-        $kind = str_starts_with($orientation, 'portrait') ? 'portrait' : 'landscape';
+        return Device::targets($this->device_ids, $device);
+    }
 
-        return Device::targets($this->device_ids, $device)
-            && ($this->orientation === 'any' || $this->orientation === null || $this->orientation === $kind);
+    /** How the TV plays this slide: 'landscape', 'portrait', or 'any' = the way that TV hangs. */
+    public function displayOrientation(): string
+    {
+        return in_array($this->orientation, ['landscape', 'portrait'], true) ? $this->orientation : 'any';
     }
 
     public function extraZoneCount(): int
@@ -245,6 +251,7 @@ class Slide extends Model
             'image_size' => $this->image_size,
             'duration' => $this->duration,
             'layout' => $this->layout ?: 'full',
+            'orientation' => $this->displayOrientation(),
             'zones' => $this->displayZones(),
             'kind' => $this->isAlbum() ? 'album' : 'welcome',
             'album' => $this->isAlbum() ? self::zoneArray(((array) $this->zones)[self::ALBUM_ZONE] ?? []) : null,

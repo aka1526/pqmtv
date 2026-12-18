@@ -156,6 +156,19 @@
     WelcomeRender.setStageSize(stage, false);
     fit();
 
+    // Each slide can say how it plays: "landscape", "portrait", or "any" = the way this TV hangs (deviceOrient).
+    // The screen turns by itself when such a slide comes up, and turns back for the next one.
+    var deviceOrient = 'landscape';
+    function slideOrient(s) {
+        var o = s && s.orientation;
+        if (o === 'landscape') return 'landscape';
+        // a TV already set to portrait keeps its own direction (clockwise / counter-clockwise)
+        if (o === 'portrait') return deviceOrient.indexOf('portrait') === 0 ? deviceOrient : 'portrait';
+        return deviceOrient;
+    }
+    function slidePortrait(s) { return slideOrient(s).indexOf('portrait') === 0; }
+    function syncOrientation() { applyOrientation(current >= 0 && slides[current] ? slideOrient(slides[current]) : deviceOrient); }
+
     function preload(list, done) {
         var urls = [], i;
         for (i = 0; i < list.length; i++) {
@@ -239,17 +252,19 @@
     }
     // ---- Return (or P+ / P-) on the remote, PageUp / PageDown on a keyboard, turn the screen:
     // landscape -> portrait -> portrait-ccw -> ... The choice is saved on the server (set_orient), so it
-    // survives a restart, the slides are filtered for the new orientation, and the devices page shows it.
+    // survives a restart and the devices page shows it. A slide with its own orientation keeps that one.
     var TURNS = ['landscape', 'portrait', 'portrait-ccw'];
     var TURN_TEXT = { landscape: '🖥 แนวนอน', portrait: '↻ แนวตั้ง (หมุนตามเข็ม)', 'portrait-ccw': '↺ แนวตั้ง (หมุนทวนเข็ม)' };
     var pendingOrient = null; // picked on the remote, not yet confirmed by the server
     function turnScreen(step) {
         if (PREVIEW || PREVIEW_SLIDE || ORIENT || !DEVICE) return; // previews never change a device
-        var i = TURNS.indexOf(orientation);
+        var i = TURNS.indexOf(deviceOrient);
         var o = TURNS[((i < 0 ? 0 : i) + step + TURNS.length) % TURNS.length];
         pendingOrient = o;
-        applyOrientation(o);
-        osd(TURN_TEXT[o]);
+        deviceOrient = o;
+        syncOrientation();
+        var own = current >= 0 && slides[current] && slides[current].orientation;
+        osd(TURN_TEXT[o] + (own === 'landscape' || (own === 'portrait' && o === 'landscape') ? '  ·  รายการนี้กำหนดแนวเอง' : ''));
         pollNow();
     }
     // ---- Play/Pause on the remote: on to the next slide now, back to the first after the last
@@ -295,9 +310,13 @@
         var el = elements[current], s = slides[current];
         var many = elements.length > 1 && pinnedIndex() < 0; // a pinned channel stays on screen
         var album = s.kind === 'album';
+        var turned = slideOrient(s) !== orientation;
+        applyOrientation(slideOrient(s)); // the screen turns for a slide that has its own orientation
         applyScreen(effectiveScreen()); // a slide can have its own ticker (or none)
 
+        el.style.display = '';
         if (prev && prev !== el) {
+            if (turned) prev.style.display = 'none'; // laid out for the other orientation: no cross-fade
             prev.className = prev.className.replace(/\s*wd-active/g, '');
             setTimeout(function () { if (prev !== elements[current]) WelcomeRender.stopMedia(prev); }, 1100);
         }
@@ -337,12 +356,15 @@
         slides = list;
         elements = [];
         for (var i = 0; i < list.length; i++) {
-            var el = WelcomeRender.buildSlide(list[i], { portrait: portrait });
+            var el = WelcomeRender.buildSlide(list[i], { portrait: slidePortrait(list[i]) });
             stage.appendChild(el);
             elements.push(el);
         }
         current = -1;
+        var before = orientation;
         show(startIndex());
+        if (orientation !== before) for (var k = 0; k < old.length; k++) old[k].style.display = 'none';
+        if (!list.length) syncOrientation();
         // let the new slide fade in over the old one, then remove the old ones
         setTimeout(function () {
             for (var j = 0; j < old.length; j++) {
@@ -619,7 +641,7 @@
         } else if (cmd.name === 'identify') {
             identifyBox.getElementsByTagName('b')[0].textContent = cmd.label || '';
             identifyBox.getElementsByTagName('span')[0].textContent = 'IP ' + (cmd.ip || '-') + '  ·  ' + SCREEN
-                + '  ·  ' + (portrait ? 'แนวตั้ง' : 'แนวนอน');
+                + '  ·  ' + (deviceOrient.indexOf('portrait') === 0 ? 'แนวตั้ง' : 'แนวนอน');
             identifyBox.style.display = 'block';
             clearTimeout(identifyTimer);
             identifyTimer = setTimeout(function () { identifyBox.style.display = 'none'; }, 15000);
@@ -674,7 +696,7 @@
                     }
                     // the turn picked on the remote is on its way: an older answer must not turn the screen back
                     if (sentOrient && pendingOrient === sentOrient) pendingOrient = null;
-                    if (!pendingOrient) applyOrientation(data.orientation);
+                    if (!pendingOrient && data.orientation) { deviceOrient = data.orientation; syncOrientation(); }
                     applyMusic(data.music);
                     screenConf = data.screen;
                     applyScreen(effectiveScreen());

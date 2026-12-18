@@ -504,14 +504,14 @@ class WelcomeDisplayTest extends TestCase
         $this->assertFileDoesNotExist(public_path($kept));
     }
 
-    public function test_pinned_channel_shows_at_once_despite_schedule_target_and_orientation(): void
+    public function test_pinned_channel_shows_at_once_despite_schedule_and_target(): void
     {
         Carbon::setTestNow('2026-12-18 14:00:00');
         Setting::put('orientation', 'landscape');
         $other = Device::create(['uid' => 'tv-other', 'name' => 'other']);
         $base = array_merge($this->validPayload(), ['bg_color2' => null]);
         Slide::create(array_merge($base, ['title' => 'video', 'channel' => 3]));
-        // channel 1: portrait only, another device only, and not due until next year
+        // channel 1: another device only, and not due until next year (its portrait orientation travels with it)
         $welcome = Slide::create(array_merge($base, [
             'title' => 'welcome', 'name' => 'welcome', 'channel' => 1, 'orientation' => 'portrait',
             'device_ids' => [$other->id], 'start_at' => '2027-01-01 09:00:00',
@@ -521,11 +521,12 @@ class WelcomeDisplayTest extends TestCase
         $this->assertSame(['video'], $titles());
         $tv = Device::where('uid', 'tv-sam')->firstOrFail();
 
-        // pin channel 1: it goes on screen now, in playlist order, and the device keeps its own orientation
+        // pin channel 1: it goes on screen now, in playlist order; the TV turns to portrait only for that slide
         $this->admin()->put("/admin/devices/{$tv->id}", ['name' => 'sam', 'play' => 'fixed:1'])->assertSessionHasNoErrors();
         $r = $this->getJson('/api/display?device=tv-sam');
         $this->assertSame(['video', 'welcome'], collect($r->json('slides'))->pluck('title')->all());
         $this->assertSame('landscape', $r->json('orientation'));
+        $this->assertSame(['video' => 'any', 'welcome' => 'portrait'], collect($r->json('slides'))->pluck('orientation', 'title')->all());
         $this->assertSame(['video'], collect($this->getJson('/api/display?device=tv-other')->json('slides'))->pluck('title')->all());
         $this->assertSame(['video', 'welcome'], collect($this->getJson('/api/display?preview='.$tv->id)->json('slides'))->pluck('title')->all());
 
@@ -541,7 +542,7 @@ class WelcomeDisplayTest extends TestCase
         $this->assertSame(['video'], $titles());
     }
 
-    public function test_orientation_default_device_override_and_slide_filter(): void
+    public function test_orientation_default_device_override_and_per_slide_orientation(): void
     {
         Setting::put('orientation', 'landscape');
         $base = array_merge($this->validPayload(), ['bg_color2' => null]);
@@ -549,20 +550,21 @@ class WelcomeDisplayTest extends TestCase
         Slide::create(array_merge($base, ['title' => 'land', 'orientation' => 'landscape']));
         Slide::create(array_merge($base, ['title' => 'port', 'orientation' => 'portrait']));
 
-        $titles = fn ($q) => collect($this->getJson('/api/display'.$q)->json('slides'))->pluck('title')->all();
+        // a slide's orientation is not a filter: every TV gets every slide, with the orientation to turn to
+        $plan = fn ($q) => collect($this->getJson('/api/display'.$q)->json('slides'))->pluck('orientation', 'title')->all();
+        $all = ['any' => 'any', 'land' => 'landscape', 'port' => 'portrait'];
 
         $this->assertSame('landscape', $this->getJson('/api/display?device=tv-1')->json('orientation'));
-        $this->assertSame(['any', 'land'], $titles('?device=tv-1'));
+        $this->assertSame($all, $plan('?device=tv-1'));
 
         $dev = Device::where('uid', 'tv-1')->first();
         $this->admin()->put("/admin/devices/{$dev->id}", ['name' => 'Lobby', 'orientation' => 'portrait-ccw'])->assertRedirect();
         $this->assertSame('portrait-ccw', $this->getJson('/api/display?device=tv-1')->json('orientation'));
-        $this->assertSame(['any', 'port'], $titles('?device=tv-1'));
+        $this->assertSame($all, $plan('?device=tv-1'));
 
-        // P+ / P- on the remote: the TV turns itself, the server remembers it and filters the slides for it
+        // Return / P+ / P- on the remote: the TV turns itself and the server remembers it
         $r = $this->getJson('/api/display?device=tv-1&set_orient=landscape');
         $this->assertSame('landscape', $r->json('orientation'));
-        $this->assertSame(['any', 'land'], collect($r->json('slides'))->pluck('title')->all());
         $this->assertSame('landscape', $dev->fresh()->orientation);
         $this->assertSame('landscape', $this->getJson('/api/display?device=tv-1')->json('orientation')); // it stays
         $this->getJson('/api/display?device=tv-1&set_orient=upside-down'); // unknown values are ignored
@@ -570,12 +572,17 @@ class WelcomeDisplayTest extends TestCase
         $this->getJson('/api/display?preview='.$dev->id.'&set_orient=portrait'); // a preview never changes the device
         $this->assertSame('landscape', $dev->fresh()->orientation);
         $this->getJson('/api/display?device=tv-1&set_orient=portrait-ccw');
-        $this->assertSame(['any', 'port'], $titles('?device=tv-1'));
+        $this->assertSame('portrait-ccw', $dev->fresh()->orientation);
 
         // preview override for a plain browser + global default
-        $this->assertSame(['any', 'port'], $titles('?orient=portrait'));
+        $this->assertSame($all, $plan('?orient=portrait'));
+        $this->assertSame('portrait', $this->getJson('/api/display?orient=portrait')->json('orientation'));
         Setting::put('orientation', 'portrait');
         $this->assertSame('portrait', $this->getJson('/api/display')->json('orientation'));
+
+        // the edit form says what the setting does
+        $this->admin()->get('/admin/slides/'.Slide::where('title', 'port')->value('id').'/edit')
+            ->assertOk()->assertSee('แนวการแสดงของรายการนี้')->assertSee('แนวตั้งเสมอ (หมุนภาพ)');
     }
 
     public function test_coming_soon_shows_next_scheduled_slide(): void

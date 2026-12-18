@@ -46,7 +46,7 @@ class DisplayController extends Controller
 
         $onAir = $request->filled('slide')
             ? collect($previewSlide ? [$previewSlide] : [])
-            : Slide::onAirNow($device, $orientation);
+            : Slide::onAirNow($device);
         $play = Device::playFor($device);
         if ($play['mode'] === 'fixed' && ! $request->filled('slide')) {
             $onAir = Slide::withPinnedChannel($onAir, $play['channel']);
@@ -59,7 +59,7 @@ class DisplayController extends Controller
         $nextName = null;
         if ($onAir->isEmpty()) {
             foreach (Slide::playlist()->get() as $s) {
-                if (! $s->showsOn($device, $orientation)) {
+                if (! $s->showsOn($device)) {
                     continue;
                 }
                 $at = $s->nextStart();

@@ -204,12 +204,17 @@
                 @endfor
 
                 <div class="f" style="margin-top:14px">
-                    <label for="orientation">แสดงบนจอ</label>
+                    <label for="orientation">แนวการแสดงของรายการนี้ <span class="hint">(ทีวีหมุนภาพให้เองเมื่อถึงรายการนี้)</span></label>
                     <select id="orientation" name="orientation">
-                        @foreach (['any' => 'ทุกแนว (แนวนอนและแนวตั้ง)', 'landscape' => 'เฉพาะจอแนวนอน', 'portrait' => 'เฉพาะจอแนวตั้ง'] as $ov => $ol)
+                        @foreach (['any' => 'ตามแนวจอของทีวีแต่ละเครื่อง', 'landscape' => 'แนวนอนเสมอ', 'portrait' => 'แนวตั้งเสมอ (หมุนภาพ)'] as $ov => $ol)
                             <option value="{{ $ov }}" @selected(old('orientation', $slide->orientation ?: 'any') === $ov)>{{ $ol }}</option>
                         @endforeach
                     </select>
+                    <div class="hint" style="margin-top:6px">
+                        ทุกเครื่องได้รายการนี้ และ<b>หมุนภาพตามที่เลือกไว้ตรงนี้</b>ขณะแสดงรายการนี้ แล้วหมุนกลับเมื่อถึงรายการถัดไป<br>
+                        "ตามแนวจอของทีวี" = ใช้ "แนวจอ" ของแต่ละเครื่องที่หน้า <a href="{{ route('devices.index') }}">อุปกรณ์</a> (หรือปุ่ม ↩ บนรีโมท)<br>
+                        "แนวตั้งเสมอ" บนทีวีที่ตั้งเป็นแนวตั้งทวนเข็ม จะหมุนทวนเข็มตามเครื่องนั้น · บนทีวี Samsung วิดีโออาจไม่หมุนตาม (รูปและข้อความหมุนได้)
+                    </div>
                 </div>
             </fieldset>
 
